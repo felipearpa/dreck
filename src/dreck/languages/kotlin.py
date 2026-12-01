@@ -2,7 +2,7 @@
 """Everything dreck knows about Kotlin.
 
 Decision points are `if`, `for`, `while`, `do ... while`, each `when` arm
-except `else`, each `catch`, and each `&&`, `||`, `?:`, and `?.`.
+(`else` too), each `catch`, and each `&&`, `||`, `?:`, and `?.`.
 
 Functions are those with a body that are not inside another function, a
 lambda, or an anonymous object; those stay in the enclosing function.
@@ -34,6 +34,7 @@ _DECISIONS = {
     "for_statement",
     "while_statement",
     "do_while_statement",
+    "when_entry",
     "catch_block",
     "&&",
     "||",
@@ -49,8 +50,6 @@ def _blank_annotations(source: str) -> str:
 
 
 def _is_decision(node) -> bool:
-    if node.type == "when_entry":
-        return child_of_type(node, "else") is None
     return node.type in _DECISIONS
 
 

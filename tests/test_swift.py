@@ -142,17 +142,12 @@ func choose(a: Int, b: Int) {
     assert complexity_of(loop) == 5
 
 
-def test_given_switch_cases_when_scoring_then_each_adds_one_but_default():
-    body = """
-func choose(x: Shape) -> Int {
-    switch x {
-    case .circle, .square: return 1
-    case .line: return 2
-    default: return 0
-    }
-}
-"""
-    assert complexity_of(body) == 3
+def test_given_switch_cases_when_scoring_then_each_adds_one_and_so_does_default():
+    cases = "    case .circle, .square: return 1\n    case .line: return 2\n"
+    without_default = f"func choose(x: Shape) -> Int {{\n    switch x {{\n{cases}    }}\n}}\n"
+    with_default = f"func choose(x: Shape) -> Int {{\n    switch x {{\n{cases}    default: return 0\n    }}\n}}\n"
+    assert complexity_of(without_default) == 3
+    assert complexity_of(with_default) == 4
 
 
 def test_given_a_where_on_a_for_case_or_catch_when_scoring_then_it_adds_one():
@@ -166,7 +161,7 @@ func choose(items: [Int]) {
     do { try check() } catch let error as Failure where error.fatal {}
 }
 """
-    assert complexity_of(body) == 7
+    assert complexity_of(body) == 8
 
 
 def test_given_an_if_case_when_scoring_then_it_counts_as_its_if():

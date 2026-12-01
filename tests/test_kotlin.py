@@ -169,16 +169,12 @@ fun choose(a: Int?, items: List<Int>): Int {
     assert complexity_of(body) == 10
 
 
-def test_given_when_arms_when_scoring_then_each_adds_one_but_else():
-    body = """
-fun choose(x: Int): Int = when (x) {
-    1 -> 10
-    2, 3 -> 20
-    in 4..9 -> 30
-    else -> 0
-}
-"""
-    assert complexity_of(body) == 4
+def test_given_when_arms_when_scoring_then_each_adds_one_and_so_does_else():
+    arms = "    1 -> 10\n    2, 3 -> 20\n    in 4..9 -> 30\n"
+    without_else = f"fun choose(x: Int) {{\n    when (x) {{\n{arms}    }}\n}}\n"
+    with_else = f"fun choose(x: Int): Int = when (x) {{\n{arms}    else -> 0\n}}\n"
+    assert complexity_of(without_else) == 4
+    assert complexity_of(with_else) == 5
 
 
 def test_given_nested_decisions_when_scoring_then_they_count_in_the_outer_function():

@@ -33,8 +33,8 @@ uv run dreck [path-or-fragment ...]
 Prints one line per function. `uv run dreck tests/fixtures/kotlin` prints:
 
 ```
+crap -  cc 4  cov -  tests/fixtures/kotlin/Orders.kt:10-14  label
 crap -  cc 3  cov -  tests/fixtures/kotlin/Orders.kt:4-8  total
-crap -  cc 3  cov -  tests/fixtures/kotlin/Orders.kt:10-14  label
 crap -  cc 1  cov -  tests/fixtures/kotlin/Orders.kt:17-19  describe
 ```
 
@@ -72,7 +72,7 @@ Options:
 - `--coverage-report <path>`: read coverage from this report file, or from every report in this folder; may be repeated. See [Coverage reports](#coverage-reports). `uv run dreck tests/fixtures/kotlin --coverage-report tests/fixtures/kotlin/kover.xml` prints:
 
   ```
-  crap 4.1  cc 3  cov 50.0%  tests/fixtures/kotlin/Orders.kt:10-14  label
+  crap 6.0  cc 4  cov 50.0%  tests/fixtures/kotlin/Orders.kt:10-14  label
   crap 3.1  cc 3  cov 75.0%  tests/fixtures/kotlin/Orders.kt:4-8  total
   crap 2.0  cc 1  cov 0.0%  tests/fixtures/kotlin/Orders.kt:17-19  describe
   ```
@@ -80,8 +80,8 @@ Options:
   and `uv run dreck tests/fixtures/swift --coverage-report tests/fixtures/swift/lcov.info` prints:
 
   ```
+  crap 4.6  cc 4  cov 66.7%  tests/fixtures/swift/Orders.swift:10-16  label
   crap 4.1  cc 3  cov 50.0%  tests/fixtures/swift/Orders.swift:4-8  total
-  crap 3.3  cc 3  cov 66.7%  tests/fixtures/swift/Orders.swift:10-16  label
   crap 2.0  cc 1  cov 0.0%  tests/fixtures/swift/Orders.swift:19-21  describe
   ```
 
@@ -193,13 +193,13 @@ Its complexity is 1, plus one for each `if`, `elif`, `for` (also `for … ->`), 
 
 A function is a `fun` with a body, block or expression, that is not inside another function, a lambda or an anonymous object; a local function, lambda or anonymous object stays part of the function around it. Constructors, `init` blocks, property accessors and abstract functions are not scored.
 
-Its complexity is 1, plus one for each `if`, `for`, `while`, `do … while`, `catch`, `&&`, `||`, `?:` and `?.`, and one for each `when` arm other than `else`.
+Its complexity is 1, plus one for each `if`, `for`, `while`, `do … while`, `catch`, `&&`, `||`, `?:` and `?.`, and one for each `when` arm, `else` included. An `if … else` adds one for the `if` and nothing for the `else`, so a `when` with one arm and an `else` adds 2 where the same choice written as `if … else` adds 1.
 
 ## What Swift counts
 
 A function is a `func`, an `init`, a `deinit` or a `subscript` with a body, or a property with a body: a computed property (its getter and setter are one function), a property with `willSet` or `didSet`, or a property initialised by a closure (`lazy var cache = { … }()`). Its name is the function's or the property's, or `init`, `deinit` or `subscript`. A function, closure or type inside another function stays part of it. Protocol requirements, which have no body, are not scored.
 
-Its complexity is 1, plus one for each `if`, `guard`, `for`, `while`, `repeat … while`, `catch`, `&&`, `||`, `??`, ternary `? :` and optional chaining `?.`; one for each `switch` case other than `default` (`case .a, .b:` counts once); one for each comma between the conditions of an `if`, `guard` or `while`; and one for each `where` on a `for`, a `case` or a `catch`. `try?`, `as?` and `init?` add nothing.
+Its complexity is 1, plus one for each `if`, `guard`, `for`, `while`, `repeat … while`, `catch`, `&&`, `||`, `??`, ternary `? :` and optional chaining `?.`; one for each `switch` case, `default` included (`case .a, .b:` counts once); one for each comma between the conditions of an `if`, `guard` or `while`; and one for each `where` on a `for`, a `case` or a `catch`. `try?`, `as?` and `init?` add nothing. An `if … else` adds one for the `if` and nothing for the `else`, so a `switch` with one case and a `default` adds 2 where the same choice written as `if … else` adds 1.
 
 ## Adding a language
 

@@ -2,7 +2,7 @@
 """Everything dreck knows about Swift.
 
 Decision points are `if`, `guard`, `for`, `while`, `repeat ... while`, each
-`switch` case except `default`, each `catch`, each `&&`, `||`, `??`, ternary
+`switch` case (`default` too), each `catch`, each `&&`, `||`, `??`, ternary
 `? :`, and optional chaining `?.`, each comma between the conditions of an
 `if`, `guard`, or `while`, and a `where` clause on a `for`, `case`, or
 `catch`. A `case .a, .b:` counts once; `try?`, `as?`, and `init?` add nothing.
@@ -40,12 +40,13 @@ _INIT_WHERE = re.compile(
 )
 
 _NESTING = {"lambda_literal"}
-_STATEMENTS = {
+_BRANCHES = {
     "if_statement",
     "guard_statement",
     "for_statement",
     "while_statement",
     "repeat_while_statement",
+    "switch_entry",
     "catch_block",
 }
 _CONDITION_LISTS = {"if_statement", "guard_statement", "while_statement"}
@@ -155,11 +156,9 @@ def _parent_type(node) -> str | None:
 
 def _is_decision(node) -> bool:
     kind = node.type
-    if kind in _STATEMENTS:
+    if kind in _BRANCHES:
         return True
     parent = _parent_type(node)
-    if kind == "switch_entry":
-        return child_of_type(node, "default_keyword") is None
     if kind in _OPERATORS:
         return parent == _OPERATORS[kind]
     if kind == "?":
