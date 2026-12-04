@@ -242,7 +242,7 @@ def test_given_a_report_matching_no_function_when_running_then_a_warning_names_i
     ]
 
 
-def test_given_a_changed_file_missing_from_the_report_when_running_with_changed_functions_then_the_warning_names_the_change(
+def test_given_a_changed_file_missing_from_the_report_when_running_with_changed_functions_then_it_scores_0_and_nothing_warns(
     board, capsys
 ):
     write(board, "report.xml", kover({"demo/Board": [("tick", 0, 2)]}))
@@ -252,12 +252,8 @@ def test_given_a_changed_file_missing_from_the_report_when_running_with_changed_
     assert run(["--changed-functions", "--coverage-report", "report.xml"]) == 0
 
     captured = capsys.readouterr()
-    assert captured.err.splitlines()[:-1] == [
-        "dreck: --coverage-report report.xml: matches none of the files being scored; "
-        "was it made in another checkout or for another project, or before the files changed?",
-        "dreck: Kotlin: coverage and CRAP show -; no coverage report given matches its files. "
-        "Pass --coverage-report <Kover's XML report>.",
-    ]
+    assert scores(captured.out) == {("tick", 4): ("0.0%", "2.0")}
+    assert len(captured.err.splitlines()) == 1
 
 
 def test_given_files_without_functions_when_running_with_a_report_then_nothing_warns(tmp_path, capsys, monkeypatch):

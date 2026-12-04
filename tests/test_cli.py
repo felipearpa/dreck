@@ -310,3 +310,95 @@ def test_given_an_edit_on_a_functions_first_or_last_line_when_running_with_chang
 
     assert run(["--changed-functions"]) == 0
     assert listed(capsys.readouterr().out) == [expected]
+
+
+UNTESTED = {
+    "kotlin": ("Extra.kt", "fun extra(a: Int): Int {\n    if (a > 0) return a\n    return -a\n}\n", "kover.xml"),
+    "swift": ("Extra.swift", "func extra(_ a: Int) -> Int {\n    if a > 0 { return a }\n    return -a\n}\n", "lcov.info"),
+}
+
+
+def untested_beside_tested(root: Path, language: str) -> str:
+    """A repository holding a fixture its report covers and an untested file; returns the report's name."""
+
+    fixtures = Path(__file__).parent / "fixtures" / language
+    name, source, report = UNTESTED[language]
+    for file in fixtures.iterdir():
+        shutil.copy(file, root / file.name)
+    write(root, name, source)
+    commit_all(root)
+    write(root, name, source.replace("return -a", "return 0 - a"))
+    return report
+
+
+@pytest.mark.parametrize("language", ["kotlin", "swift"])
+@pytest.mark.parametrize("option", ["--changed", "--changed-functions"])
+def test_given_an_untested_file_changed_alone_when_running_narrowed_then_it_scores_0_as_in_a_full_run_with_no_warning(language, option, tmp_path, capsys, monkeypatch):
+    report = untested_beside_tested(tmp_path, language)
+    monkeypatch.chdir(tmp_path)
+    assert run(["--coverage-report", report]) == 0
+    full = scores(capsys.readouterr().out)
+
+    assert run([option, "--coverage-report", report]) == 0
+
+    captured = capsys.readouterr()
+    assert scores(captured.out) == {("extra", 1): ("0.0%", "6.0")} == {("extra", 1): full[("extra", 1)]}
+    assert "matches none" not in captured.err
+    assert "show -" not in captured.err
+
+
+def test_given_a_report_of_another_project_when_running_narrowed_then_it_is_still_named(tmp_path, capsys, monkeypatch):
+    untested_beside_tested(tmp_path, "swift")
+    write(tmp_path, "elsewhere/lcov.info", "SF:Elsewhere.swift\nDA:1,1\nend_of_record\n")
+    monkeypatch.chdir(tmp_path)
+
+    assert run(["--changed-functions", "--coverage-report", "elsewhere/lcov.info"]) == 0
+
+    captured = capsys.readouterr()
+    assert scores(captured.out) == {("extra", 1): ("-", "-")}
+    assert (
+        "dreck: --coverage-report elsewhere/lcov.info: matches none of the files being scored; "
+        "was it made in another checkout or for another project?\n"
+    ) in captured.err
+
+
+def test_given_a_short_report_path_two_files_could_claim_when_running_narrowed_then_it_is_refused_as_in_a_full_run(tmp_path, capsys, monkeypatch):
+    source = UNTESTED["swift"][1]
+    for name in ["a/Extra.swift", "b/Extra.swift", "Tested.swift"]:
+        write(tmp_path, name, source)
+    write(tmp_path, "lcov.info", "SF:Extra.swift\nDA:2,1\nend_of_record\nSF:Tested.swift\nDA:2,1\nend_of_record\n")
+    commit_all(tmp_path)
+    write(tmp_path, "a/Extra.swift", source.replace("return -a", "return 0 - a"))
+    monkeypatch.chdir(tmp_path)
+
+    assert run(["--changed", "--coverage-report", "lcov.info"]) == 0
+
+    assert scores(capsys.readouterr().out) == {("extra", 1): ("0.0%", "6.0")}
+
+
+def test_given_an_unscored_file_with_parse_errors_when_running_narrowed_then_it_is_not_named(tmp_path, capsys, monkeypatch):
+    write(tmp_path, "Broken.kt", "fun broken( {\n")
+    report = untested_beside_tested(tmp_path, "kotlin")
+    monkeypatch.chdir(tmp_path)
+
+    assert run(["--changed", "--coverage-report", report]) == 0
+
+    captured = capsys.readouterr()
+    assert scores(captured.out) == {("extra", 1): ("0.0%", "6.0")}
+    assert len(captured.err.splitlines()) == 1
+
+
+def test_given_a_changed_file_without_functions_and_a_report_of_another_project_when_running_narrowed_then_it_is_still_named(tmp_path, capsys, monkeypatch):
+    untested_beside_tested(tmp_path, "swift")
+    write(tmp_path, "Shape.swift", "struct Shape {\n    let side: Int\n}\n")
+    write(tmp_path, "elsewhere/lcov.info", "SF:Elsewhere.swift\nDA:1,1\nend_of_record\n")
+    monkeypatch.chdir(tmp_path)
+
+    assert run(["--changed", "Shape.swift", "Orders.swift", "--coverage-report", "elsewhere/lcov.info"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines()[:-1] == [
+        "dreck: --coverage-report elsewhere/lcov.info: matches none of the files being scored; "
+        "was it made in another checkout or for another project?"
+    ]

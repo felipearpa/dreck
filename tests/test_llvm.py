@@ -7,6 +7,7 @@ import pytest
 
 from dreck.cli import run
 from dreck.llvm import read_derived_data, read_export
+from helpers import commit_all
 
 
 def _write(root: Path, relative: str, text: str = "") -> Path:
@@ -335,9 +336,13 @@ def _xcode_derived_data(folder: Path, bundle: bool = True) -> Path:
 
 
 def _fake_xcrun(monkeypatch, llvm_cov, xcrun: bool = True) -> None:
-    """`xcrun` on the PATH, `lipo` naming one arm64 slice, and `llvm-cov` answering `llvm_cov(command)`."""
+    """`xcrun` on the PATH, `lipo` naming one arm64 slice, and `llvm-cov` answering `llvm_cov(command)`; git runs."""
 
-    def run(command, **_kwargs):
+    git = subprocess.run
+
+    def run(command, **kwargs):
+        if command[0] == "git":
+            return git(command, **kwargs)
         if command[:2] == ["xcrun", "lipo"]:
             return subprocess.CompletedProcess(command, 0, stdout="arm64\n", stderr="")
         return llvm_cov(command)
@@ -473,3 +478,28 @@ def test_given_derived_data_and_an_export_when_running_in_either_order_then_they
     assert run(["--coverage-report", given[0], "--coverage-report", given[1]]) == 0
 
     assert _coverage_of(capsys.readouterr().out) == {"board": "100.0%"}
+
+
+def test_given_derived_data_naming_another_file_of_the_run_when_running_narrowed_then_an_untested_change_scores_0(
+    tmp_path, monkeypatch, capsys
+):
+    board = _write(tmp_path, "Board.swift", _BOARD)
+    _write(tmp_path, "Spare.swift", _BOARD.replace("board", "spare"))
+    _xcode_derived_data(tmp_path / "DerivedData")
+    commit_all(tmp_path)
+    _write(tmp_path, "Spare.swift", _BOARD.replace("board", "spare").replace("x + 1", "x + 2"))
+    calls = []
+
+    def llvm_cov(command):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout=f"SF:{board}\nDA:1,2\nDA:2,2\nDA:3,2\nend_of_record\n", stderr="")
+
+    _fake_xcrun(monkeypatch, llvm_cov)
+    monkeypatch.chdir(tmp_path)
+
+    assert run(["--changed-functions", "--coverage-report", "DerivedData"]) == 0
+
+    captured = capsys.readouterr()
+    assert _coverage_of(captured.out) == {"spare": "0.0%"}
+    assert len(captured.err.splitlines()) == 1
+    assert len(calls) == 1
