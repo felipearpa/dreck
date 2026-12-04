@@ -166,14 +166,18 @@ def test_when_asking_for_help_then_it_lists_the_languages_and_exit_codes(capsys)
 
     out = capsys.readouterr().out
     assert out.startswith("Usage: dreck [options] [path-or-fragment ...]\n")
-    assert "Languages: F# (.fs .fsx), Kotlin (.kt), Swift (.swift).\n" in out
+    assert (
+        "\nLanguages: F# (.fs .fsx), JavaScript and TypeScript (.cjs .cts .js .jsx .mjs\n"
+        ".mts .ts .tsx), Kotlin (.kt), Swift (.swift).\n"
+    ) in out
+    assert [line for line in out.splitlines() if len(line) > 80] == []
     assert "  0  the run finished\n" in out
 
 
 def test_given_an_extra_language_file_when_asking_for_help_then_it_is_listed(stand_in, capsys):
     assert run(["--help"]) == 0
 
-    assert "Languages: F# (.fs .fsx), Kotlin (.kt), Standin (.si .sin), Swift (.swift)." in capsys.readouterr().out
+    assert "Kotlin (.kt), Standin (.si .sin), Swift (.swift)." in " ".join(capsys.readouterr().out.split())
 
 
 ORDERS = """\

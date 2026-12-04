@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sys
+import textwrap
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -32,7 +33,7 @@ first, then by path and line. The location is file:start-end, relative to
 the current directory, and the name, the function's own without its class,
 comes last. dreck starts no test run and writes no file.
 
-Languages: {languages}.
+{languages}
 
 Options:
   -h, --help                Print this help and exit.
@@ -97,7 +98,7 @@ def help_text() -> str:
     languages = ", ".join(
         f"{spec.name} ({' '.join(sorted(spec.extensions))})" for spec in specs()
     )
-    return HELP.format(languages=languages)
+    return HELP.format(languages=textwrap.fill(f"Languages: {languages}.", width=79))
 
 
 @dataclass
