@@ -88,7 +88,7 @@ Options:
   and `uv run dreck tests/fixtures/fsharp --coverage-report tests/fixtures/fsharp/coverage.cobertura.xml` prints:
 
   ```
-  crap 3.3  cc 3  cov 66.7%  tests/fixtures/fsharp/Orders.fs:7-11  label
+  crap 4.6  cc 4  cov 66.7%  tests/fixtures/fsharp/Orders.fs:7-11  label
   crap 2.5  cc 2  cov 50.0%  tests/fixtures/fsharp/Orders.fs:3-5  total
   crap 2.0  cc 1  cov 0.0%  tests/fixtures/fsharp/Orders.fs:13-13  describe
   ```
@@ -187,7 +187,7 @@ dreck: 468 files scanned, 1251 functions scored, 0 files with parse errors, 0.40
 
 A function is a `let` function at module or type level, a member, an active pattern (named by its pattern text, `|Even|Odd|`), a lambda bound to a value (`let handler = fun …` or `= function …`), or a value bound to an object expression, which carries the complexity of its members. A function, lambda or object expression inside another stays part of it. Other values, such as a partial application or a composition, are not scored. `let Some y = opt` and other `let`s whose name starts with a capital letter are read as union-case patterns, not functions.
 
-Its complexity is 1, plus one for each `if`, `elif`, `for` (also `for … ->`), `while`, `when` guard on an arm, `&&` and `||`; one for each arm of a `match`, `match!` or `function` other than the first, since a `match` is taken to cover its type; and one for each handler of `try … with`. Arms on one line count as arms on their own lines do. `let!` and combinators such as `Option.map` add nothing.
+Its complexity is 1, plus one for each `if`, `elif`, `for` (also `for … ->`), `while`, `when` guard on an arm, `&&` and `||`; one for each arm of a `match`, `match!` or `function` that has two or more, the catch-all `_` included; and one for each handler of `try … with`. A `match` with a single arm, such as `match wrapped with | Wrapper v -> v`, unwraps a value and adds nothing, though a `when` guard on that arm still adds one. Arms on one line count as arms on their own lines do. An `if … else` adds one for the `if` and nothing for the `else`, so a `match` with two arms adds 2 where the same choice written as `if … else` adds 1. `let!` and combinators such as `Option.map` add nothing.
 
 ## What Kotlin counts
 
