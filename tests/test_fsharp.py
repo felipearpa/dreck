@@ -198,7 +198,7 @@ def test_given_a_short_for_when_scoring_then_it_adds_one_as_its_long_form(short_
     assert complexity_of(f"let choose xs = {long_for}\n") == expected
 
 
-def test_given_match_function_and_try_arms_when_scoring_then_each_adds_one_but_a_first_arm():
+def test_given_match_function_and_try_arms_when_scoring_then_each_adds_one():
     body = """
 let choose x =
     let f = function
@@ -212,17 +212,17 @@ let choose x =
     with
     | :? System.ArgumentException -> 0
 """
-    assert complexity_of(body) == 5
+    assert complexity_of(body) == 7
 
 
-def test_given_a_when_guard_when_scoring_then_it_adds_one_and_the_first_arm_nothing():
+def test_given_a_when_guard_when_scoring_then_it_adds_one_beside_each_arm():
     body = """
 let choose x =
     match x with
     | n when n > 2 -> 2
     | _ -> 0
 """
-    assert complexity_of(body) == 3
+    assert complexity_of(body) == 4
 
 
 def test_given_and_and_or_when_scoring_then_each_adds_one():
@@ -267,15 +267,15 @@ and odd n =
     ]
 
 
-def test_given_arms_on_one_line_when_scoring_then_each_adds_one_but_a_first_match_arm():
-    assert complexity_of("let choose x = match x with | A -> 1 | B -> 2\n") == 2
-    assert complexity_of("let choose x = match x with A -> 1 | B -> 2 | C -> 3\n") == 3
+def test_given_arms_on_one_line_when_scoring_then_each_adds_one():
+    assert complexity_of("let choose x = match x with | A -> 1 | B -> 2\n") == 3
+    assert complexity_of("let choose x = match x with A -> 1 | B -> 2 | C -> 3\n") == 4
     assert complexity_of("let choose x = try 1 with | :? E -> 2 | _ -> 3\n") == 3
     assert complexity_of("let choose x = try 1 with :? E -> 2 | _ -> 3\n") == 3
 
 
-def test_given_a_when_guard_on_one_line_when_scoring_then_it_adds_one_and_the_first_arm_nothing():
-    assert complexity_of("let choose x = match x with A -> 1 | n when n > 0 -> 2 | _ -> 3\n") == 4
+def test_given_a_when_guard_on_one_line_when_scoring_then_it_adds_one_beside_each_arm():
+    assert complexity_of("let choose x = match x with A -> 1 | n when n > 0 -> 2 | _ -> 3\n") == 5
 
 
 @pytest.mark.parametrize(
@@ -286,6 +286,9 @@ def test_given_a_when_guard_on_one_line_when_scoring_then_it_adds_one_and_the_fi
         "let choose = function\n    | Email v -> v\n",
         "let choose xs = List.map (function Email v -> v) xs\n",
         "let choose x =\n    task {\n        match! load x with\n        | Email v -> return v\n    }\n",
+        "let choose e = match e with Email v -> fun y -> y\n",
+        "let choose e = match e with Email v -> (id : int -> int)\n",
+        'let choose e = match e with Email v -> "a -> b | c"\n',
     ],
 )
 def test_given_a_one_arm_unwrap_of_a_single_case_union_when_scoring_then_it_adds_nothing(body):
@@ -301,7 +304,7 @@ let choose e =
     assert complexity_of(body) == 2
 
 
-def test_given_a_nested_match_when_scoring_then_it_adds_its_arms_but_the_first():
+def test_given_a_nested_match_when_scoring_then_each_adds_its_arms():
     body = """
 let choose x =
     match x with
@@ -311,15 +314,46 @@ let choose x =
         | D -> 2
     | B -> 3
 """
+    assert complexity_of(body) == 5
+    assert complexity_of("let choose x = match x with A -> (match y with C -> 1 | D -> 2) | B -> 3\n") == 5
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "let choose w = match w with | Wrapper v -> match v with | 0 -> 1 | _ -> 2\n",
+        "let choose w = match w with Wrapper v -> match v with 0 -> 1 | _ -> 2\n",
+        "let choose w = match w with Wrapper v -> (match v with 0 -> 1 | _ -> 2)\n",
+        "let choose w = match w with Wrapper v -> (match v with 0 | 1 -> 1 | _ -> 2)\n",
+        "let choose w =\n    match w with\n    | Wrapper v ->\n        match v with\n        | 0 -> 1\n        | _ -> 2\n",
+        "let choose w =\n    match w with\n    | Wrapper v -> match v with | 0 -> 1 | _ -> 2\n",
+        "let choose w =\n    match w with\n    | Wrapper v ->\n        match v with 0 -> 1 | _ -> 2\n",
+        "let choose = function Wrapper v -> (function 0 -> 1 | _ -> 2) v\n",
+    ],
+)
+def test_given_a_one_arm_match_around_a_branch_when_scoring_then_only_the_branch_adds(body):
     assert complexity_of(body) == 3
-    assert complexity_of("let choose e = match e with Email v -> (match v with A -> 1 | B -> 2)\n") == 2
-    assert complexity_of("let choose e = match e with Email v -> match v with A -> 1 | B -> 2\n") == 2
-    assert complexity_of("let choose e = match e with Email v -> (match v with A -> 1 | B | C -> 2)\n") == 2
 
 
-def test_given_a_match_inside_try_with_when_scoring_then_it_adds_its_arms_but_the_first():
-    assert complexity_of("let choose x = try match x with A -> 1 | B -> 2 with _ -> 0\n") == 3
-    assert complexity_of("let choose x = try g x with e -> match e with A -> 1 | B -> 2\n") == 3
+def test_given_a_one_arm_match_around_a_handler_when_scoring_then_only_the_handler_adds():
+    assert complexity_of("let choose w = match w with Wrapper v -> try g v with :? E -> 1\n") == 2
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "let choose x = match x with A -> (match w with Wrapper v -> v) | B -> 2\n",
+        "let choose x =\n    match x with\n    | A ->\n        match w with\n        | Wrapper v -> v\n    | B -> 2\n",
+        "let choose x = match x with A -> 1 | B -> match w with Wrapper v -> v\n",
+    ],
+)
+def test_given_a_one_arm_match_inside_a_branch_when_scoring_then_only_the_branch_adds(body):
+    assert complexity_of(body) == 3
+
+
+def test_given_a_match_inside_try_with_when_scoring_then_it_adds_its_arms():
+    assert complexity_of("let choose x = try match x with A -> 1 | B -> 2 with _ -> 0\n") == 4
+    assert complexity_of("let choose x = try g x with e -> match e with A -> 1 | B -> 2\n") == 4
 
 
 def test_given_a_comment_before_the_first_arm_when_scoring_then_that_arm_adds_nothing():
@@ -332,7 +366,7 @@ let choose x =
     assert complexity_of(body) == 1
 
 
-def test_given_an_if_directive_around_the_first_arm_when_scoring_then_that_arm_adds_nothing():
+def test_given_an_if_directive_around_the_first_arm_when_scoring_then_that_arm_adds_one():
     body = """
 let choose x =
     match x with
@@ -341,7 +375,7 @@ let choose x =
 #endif
     | B -> 2
 """
-    assert complexity_of(body) == 2
+    assert complexity_of(body) == 3
 
 
 _ARM_HEADS = {
@@ -367,23 +401,23 @@ def _all_arms_on_one_line(kind, arms):
 @pytest.mark.parametrize(
     ("kind", "arms", "expected"),
     [
-        ("match", ["A -> 1", "B | C -> 2"], 2),
-        ("match", ["A | B -> 1", "C -> 2"], 2),
-        ("match", ["A -> 1", "B | C | D -> 2", "E -> 3"], 3),
-        ("match", ["A -> a ||| b", "B -> 2"], 2),
-        ("match", ["n when n > 0 -> 1", "_ -> 2"], 3),
-        ("match", ["A -> fun y -> y", "B -> fun y -> 0"], 2),
-        ("match", ["A -> List.map (fun y -> y + 1) ys", "B | C -> []"], 2),
-        ("match", ["(1, _) -> 1, 2", "(_, 2) | (2, _) -> 3, 4", "_ -> 0, 0"], 3),
-        ("match", ['A -> "a -> b"', 'B -> "|"'], 2),
-        ("match", ["A -> (fun (g: int -> int) -> g)", "B -> id"], 2),
-        ("match", ["A -> (id : int -> int)", "B -> id"], 2),
-        ("match", ["A -> a --> b", "B -> c"], 2),
-        ("match", ["A -> [ for i in xs -> i ]", "B -> []"], 3),
-        ("function", ["A -> 1", "B | C -> 2"], 2),
-        ("function", ["n when n > 0 -> 1", "_ -> 2"], 3),
-        ("function", ["(A, A) -> id", "(A, _) | (_, A) -> fun y -> y", "_ -> id"], 3),
-        ("function", ["A -> seq { for i in xs -> i }", "B | C -> Seq.empty"], 3),
+        ("match", ["A -> 1", "B | C -> 2"], 3),
+        ("match", ["A | B -> 1", "C -> 2"], 3),
+        ("match", ["A -> 1", "B | C | D -> 2", "E -> 3"], 4),
+        ("match", ["A -> a ||| b", "B -> 2"], 3),
+        ("match", ["n when n > 0 -> 1", "_ -> 2"], 4),
+        ("match", ["A -> fun y -> y", "B -> fun y -> 0"], 3),
+        ("match", ["A -> List.map (fun y -> y + 1) ys", "B | C -> []"], 3),
+        ("match", ["(1, _) -> 1, 2", "(_, 2) | (2, _) -> 3, 4", "_ -> 0, 0"], 4),
+        ("match", ['A -> "a -> b"', 'B -> "|"'], 3),
+        ("match", ["A -> (fun (g: int -> int) -> g)", "B -> id"], 3),
+        ("match", ["A -> (id : int -> int)", "B -> id"], 3),
+        ("match", ["A -> a --> b", "B -> c"], 3),
+        ("match", ["A -> [ for i in xs -> i ]", "B -> []"], 4),
+        ("function", ["A -> 1", "B | C -> 2"], 3),
+        ("function", ["n when n > 0 -> 1", "_ -> 2"], 4),
+        ("function", ["(A, A) -> id", "(A, _) | (_, A) -> fun y -> y", "_ -> id"], 4),
+        ("function", ["A -> seq { for i in xs -> i }", "B | C -> Seq.empty"], 4),
         ("try", [":? E -> 2", ":? G | :? H -> 3"], 3),
         ("try", ['Failure m when m = "" -> 1', "_ -> 2"], 4),
         ("try", [":? E -> fun y -> y", "e -> List.map (fun y -> y) ys"], 3),
@@ -402,7 +436,7 @@ let choose x =
     | A -> 1 | B | C -> 2
     | D -> 3
 """
-    assert complexity_of(body) == 3
+    assert complexity_of(body) == 4
 
 
 @pytest.mark.parametrize(
