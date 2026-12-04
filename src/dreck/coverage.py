@@ -102,11 +102,14 @@ class Lookup:
 
     `holds` says whether the reports know the function's file or class, which
     makes its language one the reports cover; `percent` is None when they
-    hold nothing for the function itself.
+    hold nothing for the function itself. `may_hold` says, from a file's path
+    alone, whether `holds` can be true for one of its functions, so a narrowed
+    run reads no file that cannot answer.
     """
 
     holds: Callable[[Reports, Function], bool]
     percent: Callable[[Reports, Function], float | None]
+    may_hold: Callable[[Reports, str], bool]
 
 
 def _percent(covered: int, total: int) -> float:
@@ -136,6 +139,7 @@ def _jvm_percent(reports: Reports, function: Function) -> float | None:
 BY_JVM_CLASS = Lookup(
     holds=lambda reports, function: function.jvm_class in reports.methods,
     percent=_jvm_percent,
+    may_hold=lambda reports, _path: bool(reports.methods),
 )
 
 
@@ -270,6 +274,7 @@ def _lines_percent(reports: Reports, function: Function) -> float | None:
 BY_FILE_LINES = Lookup(
     holds=lambda reports, function: reports.record(function.path) is not None,
     percent=_lines_percent,
+    may_hold=lambda reports, path: reports.record(path) is not None,
 )
 
 

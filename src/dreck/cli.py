@@ -16,7 +16,7 @@ from dreck.discover import source_files, spec_of, specs
 from dreck.model import Entry
 from dreck.report import render
 from dreck.paths import display_path
-from dreck.scan import read_files
+from dreck.scan import Unscored, read_files
 
 HELP = """\
 Usage: dreck [options] [path-or-fragment ...]
@@ -44,6 +44,9 @@ Options:
                             HEAD), and every function of an untracked
                             file, among the files the paths, fragments
                             and skips select.
+                            With either option, the reports are still
+                            asked about every file selected, so a
+                            function scores as it does without it.
   --coverage-report <path>  Read coverage from this report file, or from
                             every report in this folder. May be repeated.
                             Reports are told by content, not name:
@@ -68,7 +71,8 @@ Options:
                             for coverage and CRAP, with one hint on
                             standard error naming the reports to pass for
                             it. A given path that holds none of the
-                            functions scored is named in a warning.
+                            selected files' functions is named in a
+                            warning.
 
 Arguments:
   path            File or folder to score instead of the current directory.
@@ -201,23 +205,24 @@ def _asking_git[T](option: str, needs: str, ask: Callable[[], T]) -> T:
         raise _Stop(f"dreck: {option} needs {needs}: {exc}") from exc
 
 
-def _select(root: Path, options: Options) -> tuple[list[Path], ChangedLines | None]:
-    """The files to score, kept to those git reports as changed when an option
-    asks, and the changed lines when `--changed-functions` asks."""
+def _select(root: Path, options: Options) -> tuple[list[Path], list[Path], ChangedLines | None]:
+    """The files the paths, fragments and skips select; those to score, the
+    ones git reports as changed when an option asks; and the changed lines
+    when `--changed-functions` asks."""
 
     searched, fragments = _split(root, options.positionals)
     files = select(root, searched, fragments)
     if options.changed_functions:
         changes = _asking_git("--changed-functions", "git", lambda: _changed_lines(root, searched))
-        return [path for path in files if path in changes], changes
+        return files, [path for path in files if path in changes], changes
     if options.changed:
         changed = _asking_git(
             "--changed",
             "git status",
             lambda: set().union(*(changed_files(folder) for folder in _git_folders(root, searched))),
         )
-        files = [path for path in files if path in changed]
-    return files, None
+        return files, [path for path in files if path in changed], None
+    return files, files, None
 
 
 def _touched(entries: list[Entry], root: Path, changes: ChangedLines) -> list[Entry]:
@@ -236,18 +241,15 @@ def _counted(count: int, noun: str) -> str:
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
-def _warn(functions, coverage, missed, changed: bool) -> None:
-    """Name each given path that holds none of the functions, then hint at the reports each uncovered language needs.
-
-    With `changed`, only changed files are scored, so a report older than them is one more cause.
-    """
+def _warn(functions, coverage, missed, unscored: Unscored) -> None:
+    """Name each given path that holds none of the run's functions, then hint at the reports each uncovered language needs."""
 
     if coverage is None:
         return
-    causes = "another checkout or for another project" + (", or before the files changed" if changed else "")
-    for path in unmatched(functions, coverage):
+    for path in unmatched(functions, coverage, unscored):
         print(
-            f"dreck: --coverage-report {path}: matches none of the files being scored; was it made in {causes}?",
+            f"dreck: --coverage-report {path}: matches none of the files being scored; "
+            "was it made in another checkout or for another project?",
             file=sys.stderr,
         )
     for spec in missed:
@@ -270,7 +272,7 @@ def run(argv: list[str] | None = None) -> int:
         return 0
     root = Path.cwd()
     try:
-        files, changes = _select(root, options)
+        selected, files, changes = _select(root, options)
     except _Stop as exc:
         print(exc, file=sys.stderr)
         return 1
@@ -279,7 +281,7 @@ def run(argv: list[str] | None = None) -> int:
         entries, unreadable, broken = [], [], []
     else:
         try:
-            coverage = load(options.reports, files, root) if options.reports else None
+            coverage = load(options.reports, selected, root) if options.reports else None
         except ReportError as exc:
             print(exc, file=sys.stderr)
             return 1
@@ -288,13 +290,15 @@ def run(argv: list[str] | None = None) -> int:
             print(f"dreck: {file} cannot be read; skipped", file=sys.stderr)
         for file in broken:
             print(f"dreck: {file} has parse errors; scored as parsed", file=sys.stderr)
-        # Scored over every function of the selected files, so a language
-        # counts as covered as it would without --changed-functions.
-        entries, missed = scored(functions, coverage)
+        # Coverage is decided over every selected file, as without --changed or
+        # --changed-functions; the files not scored are read only to answer it.
+        scoring = set(files)
+        unscored = Unscored([path for path in selected if path not in scoring], root)
+        entries, missed = scored(functions, coverage, unscored)
         if changes is not None:
             entries = _touched(entries, root, changes)
         print(render(worst_first(entries)), end="", flush=True)
-        _warn(functions, coverage, missed, options.changed or options.changed_functions)
+        _warn(functions, coverage, missed, unscored)
     print(
         f"dreck: {_counted(len(files) - len(unreadable), 'file')} scanned, "
         f"{_counted(len(entries), 'function')} scored, "
