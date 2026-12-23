@@ -15,7 +15,7 @@ def read(source, path=PATH):
     return functions(SPEC, source, path)
 
 
-def entries(source, path=PATH):
+def names_of(source, path=PATH):
     return [fn.name for fn in read(source, path)]
 
 
@@ -23,7 +23,7 @@ def complexity_of(body, name="choose"):
     return complexity_in(SPEC, body, "Demo.swift", name)
 
 
-def test_when_reading_then_functions_methods_initializers_and_deinitializers_are_entries():
+def test_when_reading_then_functions_methods_initializers_and_deinitializers_are_read():
     source = """
 func place() {}
 
@@ -35,7 +35,7 @@ final class Board {
     static func make() -> Board { Board(size: 1) }
 }
 """
-    assert entries(source) == [
+    assert names_of(source) == [
         "place",
         "init",
         "init",
@@ -45,7 +45,7 @@ final class Board {
     ]
 
 
-def test_given_properties_with_a_body_when_reading_then_each_is_one_entry():
+def test_given_properties_with_a_body_when_reading_then_each_is_one_function():
     source = """
 struct Cell {
     var size: Int
@@ -63,7 +63,7 @@ struct Cell {
     subscript(index: Int) -> Int { index }
 }
 """
-    assert entries(source) == [
+    assert names_of(source) == [
         "area",
         "body",
         "watched",
@@ -72,7 +72,7 @@ struct Cell {
     ]
 
 
-def test_given_nested_functions_closures_and_requirements_when_reading_then_none_is_an_entry():
+def test_given_nested_functions_closures_and_requirements_when_reading_then_none_is_read():
     source = """
 protocol Drawable {
     var size: Int { get }
@@ -91,10 +91,10 @@ struct Shape {
     }
 }
 """
-    assert entries(source) == ["render"]
+    assert names_of(source) == ["render"]
 
 
-def test_when_reading_then_entries_carry_their_lines_and_path():
+def test_when_reading_then_functions_carry_their_lines_and_path():
     source = "struct Board {\n    func run() -> Int {\n        return 1\n    }\n}\n"
     (found,) = read(source, "Board.swift")
     assert (found.start_line, found.end_line, found.path) == (2, 4, "Board.swift")
@@ -142,17 +142,12 @@ func choose(a: Int, b: Int) {
     assert complexity_of(loop) == 5
 
 
-def test_given_switch_cases_when_scoring_then_each_adds_one_but_default():
-    body = """
-func choose(x: Shape) -> Int {
-    switch x {
-    case .circle, .square: return 1
-    case .line: return 2
-    default: return 0
-    }
-}
-"""
-    assert complexity_of(body) == 3
+def test_given_switch_cases_when_scoring_then_each_adds_one_and_so_does_default():
+    cases = "    case .circle, .square: return 1\n    case .line: return 2\n"
+    without_default = f"func choose(x: Shape) -> Int {{\n    switch x {{\n{cases}    }}\n}}\n"
+    with_default = f"func choose(x: Shape) -> Int {{\n    switch x {{\n{cases}    default: return 0\n    }}\n}}\n"
+    assert complexity_of(without_default) == 3
+    assert complexity_of(with_default) == 4
 
 
 def test_given_a_where_on_a_for_case_or_catch_when_scoring_then_it_adds_one():
@@ -166,7 +161,7 @@ func choose(items: [Int]) {
     do { try check() } catch let error as Failure where error.fatal {}
 }
 """
-    assert complexity_of(body) == 7
+    assert complexity_of(body) == 8
 
 
 def test_given_an_if_case_when_scoring_then_it_counts_as_its_if():
@@ -187,7 +182,7 @@ struct Board {
     assert found.complexity == 1
 
 
-def test_given_closure_and_nested_function_decisions_when_scoring_then_they_count_in_the_outer_entry():
+def test_given_closure_and_nested_function_decisions_when_scoring_then_they_count_in_the_outer_function():
     body = """
 func choose(items: [Int]) -> Int {
     func pick(_ x: Int) -> Int { x > 1 ? x : 0 }
@@ -300,7 +295,7 @@ extension Board {
     assert (found.name, found.complexity) == ("init", 3)
 
 
-def test_given_an_extension_of_a_sugared_type_when_reading_then_its_functions_are_entries():
+def test_given_an_extension_of_a_sugared_type_when_reading_then_its_functions_are_read():
     source = """
 extension [Int] {
     func total() -> Int { 0 }
@@ -314,14 +309,14 @@ extension Int? {
     func orZero() -> Int { 0 }
 }
 """
-    assert entries(source, "Feature/Sources/Feature/Sugar.swift") == [
+    assert names_of(source, "Feature/Sources/Feature/Sugar.swift") == [
         "total",
         "keys",
         "orZero",
     ]
 
 
-def test_given_nested_types_and_extensions_when_reading_then_their_functions_are_entries():
+def test_given_nested_types_and_extensions_when_reading_then_their_functions_are_read():
     source = """
 func helper() {}
 
@@ -339,7 +334,7 @@ public extension View {
     func card() -> some View { self }
 }
 """
-    assert entries(source, "Feature/Sources/Feature/Views/Row.swift") == ["helper", "show", "hide", "card"]
+    assert names_of(source, "Feature/Sources/Feature/Views/Row.swift") == ["helper", "show", "hide", "card"]
 
 
 def test_given_a_swift_project_when_walking_then_tool_output_tests_and_manifest_are_skipped(tmp_path, monkeypatch):

@@ -38,18 +38,29 @@ def child_of_type(node, *types: str):
     return None
 
 
-def complexity(node, is_decision) -> int:
-    """McCabe complexity of `node`: 1 plus each decision in the subtree.
+def _descendants(node, outside=()):
+    """`node` and every node below it, in source order, leaving out each node of a type in `outside` with all it holds.
 
     The walk is a stack, not recursion. A generated expression can be deeper
     than Python's call limit.
     """
 
-    total = 1
     stack = [node]
     while stack:
         current = stack.pop()
-        if is_decision(current):
-            total += 1
+        if current.type in outside:
+            continue
+        yield current
         stack.extend(reversed(current.children))
-    return total
+
+
+def nodes_of_type(node, *types: str, outside=()):
+    """`node` and the nodes below it, at any depth, whose type is one of `types`, none in a node of a type in `outside`."""
+
+    return (found for found in _descendants(node, outside) if found.type in types)
+
+
+def complexity(node, is_decision) -> int:
+    """McCabe complexity of `node`: 1 plus each decision in the subtree."""
+
+    return 1 + sum(1 for found in _descendants(node) if is_decision(found))

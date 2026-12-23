@@ -2,18 +2,18 @@
 """Everything dreck knows about Swift.
 
 Decision points are `if`, `guard`, `for`, `while`, `repeat ... while`, each
-`switch` case except `default`, each `catch`, each `&&`, `||`, `??`, ternary
+`switch` case (`default` too), each `catch`, each `&&`, `||`, `??`, ternary
 `? :`, and optional chaining `?.`, each comma between the conditions of an
 `if`, `guard`, or `while`, and a `where` clause on a `for`, `case`, or
 `catch`. A `case .a, .b:` counts once; `try?`, `as?`, and `init?` add nothing.
 One `?` token serves all of those, and `,` also separates parameters and
 patterns, so each is told apart by its parent node.
 
-Entries are functions, initializers (`init`), `deinit`, and `subscript` with a
-body, and properties with a body: computed properties (getter and setter are
-one entry), `willSet`/`didSet` observers, and a property initialised by a
-closure. Functions nested in another entry and closures stay in the enclosing
-entry.
+Functions are `func` declarations, initializers (`init`), `deinit`, and
+`subscript` with a body, and properties with a body: computed properties
+(getter and setter are one function), `willSet`/`didSet` observers, and a
+property initialised by a closure. Functions nested in another function and
+closures stay in the enclosing function.
 
 Node names are those of the alex-pinkus/tree-sitter-swift grammar shipped in
 tree-sitter-language-pack 1.25.2.
@@ -40,12 +40,13 @@ _INIT_WHERE = re.compile(
 )
 
 _NESTING = {"lambda_literal"}
-_STATEMENTS = {
+_BRANCHES = {
     "if_statement",
     "guard_statement",
     "for_statement",
     "while_statement",
     "repeat_while_statement",
+    "switch_entry",
     "catch_block",
 }
 _CONDITION_LISTS = {"if_statement", "guard_statement", "while_statement"}
@@ -155,11 +156,9 @@ def _parent_type(node) -> str | None:
 
 def _is_decision(node) -> bool:
     kind = node.type
-    if kind in _STATEMENTS:
+    if kind in _BRANCHES:
         return True
     parent = _parent_type(node)
-    if kind == "switch_entry":
-        return child_of_type(node, "default_keyword") is None
     if kind in _OPERATORS:
         return parent == _OPERATORS[kind]
     if kind == "?":
@@ -192,7 +191,7 @@ def _property_name(data: bytes, node) -> str | None:
     return node_text(data, ident)
 
 
-def _entry_name(data: bytes, node) -> str | None:
+def _function_name(data: bytes, node) -> str | None:
     kind = node.type
     if kind == "function_declaration":
         ident = child_of_type(node, "simple_identifier")
@@ -216,7 +215,7 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
-        name = _entry_name(data, node)
+        name = _function_name(data, node)
         if name is not None:
             found.append(
                 Function(

@@ -13,7 +13,7 @@ def read(source, path=PATH):
     return functions(SPEC, source, path)
 
 
-def entries(source, path=PATH):
+def names_of(source, path=PATH):
     return [(fn.name, fn.jvm_class) for fn in read(source, path)]
 
 
@@ -57,7 +57,7 @@ object Registry {
     fun lookup() {}
 }
 """
-    assert entries(source) == [
+    assert names_of(source) == [
         ("place", "com.demo.app.BoardKt"),
         ("shout", "com.demo.app.BoardKt"),
         ("open", "com.demo.app.Board"),
@@ -71,16 +71,16 @@ object Registry {
 
 def test_given_a_file_jvm_name_or_lower_case_stem_when_reading_then_they_name_the_top_level_class():
     named = '@file:JvmName("Utilities")\npackage demo\n\nfun run() = 1\n'
-    assert entries(named) == [("run", "demo.Utilities")]
+    assert names_of(named) == [("run", "demo.Utilities")]
     lower = "package demo\n\nfun run() = 1\n"
-    assert entries(lower, "src/main/kotlin/demo/featureFromLayout.kt") == [
+    assert names_of(lower, "src/main/kotlin/demo/featureFromLayout.kt") == [
         ("run", "demo.FeatureFromLayoutKt")
     ]
 
 
 def test_given_no_package_when_reading_then_the_class_is_the_file_stem():
     source = "fun run() = 1\n\nclass Board {\n    fun open() {}\n}\n"
-    assert entries(source, "scripts/tools.kt") == [
+    assert names_of(source, "scripts/tools.kt") == [
         ("run", "ToolsKt"),
         ("open", "Board"),
     ]
@@ -98,7 +98,7 @@ enum class Shape {
     open fun area(): Double = 0.0
 }
 """
-    assert entries(source) == [
+    assert names_of(source) == [
         ("area", "demo.Shape$CIRCLE"),
         ("area", "demo.Shape$SQUARE"),
         ("area", "demo.Shape"),
@@ -135,7 +135,7 @@ interface Drawable {
     fun paint()
 }
 """
-    assert entries(source) == [("render", "demo.Shape")]
+    assert names_of(source) == [("render", "demo.Shape")]
 
 
 def test_when_reading_then_functions_carry_their_lines_and_path():
@@ -169,16 +169,12 @@ fun choose(a: Int?, items: List<Int>): Int {
     assert complexity_of(body) == 10
 
 
-def test_given_when_arms_when_scoring_then_each_adds_one_but_else():
-    body = """
-fun choose(x: Int): Int = when (x) {
-    1 -> 10
-    2, 3 -> 20
-    in 4..9 -> 30
-    else -> 0
-}
-"""
-    assert complexity_of(body) == 4
+def test_given_when_arms_when_scoring_then_each_adds_one_and_so_does_else():
+    arms = "    1 -> 10\n    2, 3 -> 20\n    in 4..9 -> 30\n"
+    without_else = f"fun choose(x: Int) {{\n    when (x) {{\n{arms}    }}\n}}\n"
+    with_else = f"fun choose(x: Int): Int = when (x) {{\n{arms}    else -> 0\n}}\n"
+    assert complexity_of(without_else) == 4
+    assert complexity_of(with_else) == 5
 
 
 def test_given_nested_decisions_when_scoring_then_they_count_in_the_outer_function():

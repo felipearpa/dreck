@@ -2,20 +2,20 @@
 """Everything dreck knows about F#.
 
 Decision points are `if`, `elif`, `for` (also its short form, `for ... ->`),
-`while`, each arm of `match`, `match!`, and `function` except the first, each
-handler of `try ... with` (arms and handlers alike on one line or several; on
-one line a later arm is found by its `->`, so an or-pattern adds nothing),
-each `when` guard on an arm, and each `&&` / `||`. A `match` is assumed to
-cover its type, so one the compiler flags with FS0025 counts one path too few.
+`while`, each arm of a `match`, `match!`, or `function` that has two or more,
+each handler of `try ... with` (arms and handlers alike on one line or
+several; on one line a later arm is found by its `->`, so an or-pattern adds
+nothing), each `when` guard on an arm, and each `&&` / `||`. A one-arm match
+unwraps a value and adds nothing.
 Combinator calls such as `Option.map` and computation-expression binds such as
 `let!` add nothing.
 
-Entries are module- and type-level `let` functions, members, active patterns
+Functions are module- and type-level `let` functions, members, active patterns
 (named by their pattern text, `|Even|Odd|`), and lambdas bound to a value
 (`let handler = fun ...` or `= function ...`), and values bound to an object
 expression, which carry the complexity of its members. A function, lambda, or
-object expression inside another entry stays in that entry. Other values, such
-as a partial application or a composition, are not entries.
+object expression inside another function stays in that function. Other values,
+such as a partial application or a composition, are not functions.
 
 Node names are those of the F# grammar shipped in tree-sitter-language-pack
 1.25.2.
@@ -36,7 +36,7 @@ _DECISIONS = {
     "while_expression",
 }
 _LOGIC = {"&&", "||"}
-_COMPLETE_MATCHES = {"match_expression", "function_expression"}
+_MATCHES = {"match_expression", "function_expression"}
 _BODIES = {"function_or_value_defn", "method_or_prop_defn"}
 _LAMBDAS = {"fun_expression", "function_expression"}
 _NAME_NODES = ("identifier", "active_pattern", "op_identifier")
@@ -51,23 +51,39 @@ def _is_guard(data: bytes, node) -> bool:
     return node.type == "identifier" and node_text(data, node) == "when"
 
 
-def _is_counted_arm(node) -> bool:
-    # A `match` is assumed to cover its type, so with n arms it has n paths
-    # and adds n - 1. A handler always adds one: the body can finish without one.
-    if node.type != "rule":
-        return False
-    rules = node.parent
-    owner = rules.parent if rules is not None else None
-    if owner is None or owner.type not in _COMPLETE_MATCHES:
-        return True
-    return child_of_type(rules, "rule") != node
-
-
 def _is_one_line_arm(data: bytes, node) -> bool:
     # The grammar reads a later arm on one line as an infix in the first arm's
     # body. Its `|` may join an or-pattern, but its `->` is one per arm and no
     # F# operator; a lambda's or a type's arrow is never an infix_op.
     return node.type == "infix_op" and node_text(data, node) == "->"
+
+
+def _holds_one_line_arm(data: bytes, rule) -> bool:
+    # A nested match or handler keeps its arms in its own `rules`, so the
+    # search stops there.
+    stack = list(rule.children)
+    while stack:
+        node = stack.pop()
+        if _is_one_line_arm(data, node):
+            return True
+        if node.type != "rules":
+            stack.extend(node.children)
+    return False
+
+
+def _is_counted_arm(data: bytes, node) -> bool:
+    # A handler always adds one: the body can finish without one. A match
+    # with two or more arms adds one per arm; with one it only unwraps a
+    # value and adds nothing. Only its first arm can be that one, and it is
+    # alone when no other `rule` follows it and no later arm shares its line.
+    if node.type != "rule":
+        return False
+    rules = node.parent
+    owner = rules.parent if rules is not None else None
+    if owner is None or owner.type not in _MATCHES:
+        return True
+    arms = [child for child in rules.children if child.type == "rule"]
+    return arms[0] != node or len(arms) > 1 or _holds_one_line_arm(data, node)
 
 
 def _is_logic(data: bytes, node) -> bool:
@@ -81,7 +97,7 @@ def _decision_test(data: bytes):
     def is_decision(node) -> bool:
         return (
             node.type in _DECISIONS
-            or _is_counted_arm(node)
+            or _is_counted_arm(data, node)
             or _is_one_line_arm(data, node)
             or _is_guard(data, node)
             or _is_logic(data, node)
@@ -142,7 +158,7 @@ def _name_pattern(left):
     return pattern
 
 
-def _is_entry_value(value) -> bool:
+def _holds_function(value) -> bool:
     """A lambda, or an object expression whose members carry the logic."""
 
     if value is None:
@@ -160,7 +176,7 @@ def _value_name(data: bytes, left, body) -> str | None:
     # as a value whose pattern is the name followed by its arguments.
     if pattern.named_child_count > 1:
         return _named_function(data, pattern.named_children[0])
-    if not _is_entry_value(_unwrap(body)):
+    if not _holds_function(_unwrap(body)):
         return None
     return node_text(data, pattern)
 

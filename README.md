@@ -1,8 +1,8 @@
 # dreck
 
-dreck scores the functions of a project with the CRAP metric and prints them worst first, each with its location, so the function behind a high score can be opened without searching for it. It reads F# (`.fs`, `.fsx`), Kotlin (`.kt`) and Swift (`.swift`); `dreck --help` lists the languages it knows.
+dreck scores the functions of a project with the CRAP metric and prints them worst first, each with its location, so the function behind a high CRAP can be opened without searching for it. It reads F# (`.fs`, `.fsx`), JavaScript and TypeScript (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Kotlin (`.kt`) and Swift (`.swift`); `dreck --help` lists the languages it knows.
 
-CRAP is `CC² × (1 − coverage)³ + CC`, where `CC` is the function's cyclomatic complexity (the number of paths through it) and `coverage` the share of it its tests run. A high score means complex and under-tested. Coverage comes from reports your own test run wrote, passed with `--coverage-report`; without one, dreck prints each function's complexity, with `-` for coverage and CRAP.
+CRAP is `CC² × (1 − coverage)³ + CC`, where `CC` is the function's cyclomatic complexity (the number of paths through it) and `coverage` the share of it its tests run. A high CRAP means complex and under-tested. Coverage comes from reports your own test run wrote, passed with `--coverage-report`; without one, dreck prints each function's complexity, with `-` for coverage and CRAP.
 
 dreck starts no test run and writes no file.
 
@@ -22,7 +22,7 @@ To work on dreck itself, from a clone:
 uv sync
 ```
 
-Either way, the first run in each language downloads that language's parser, so it needs network.
+Either way, the first run in each language downloads that language's parser, so it needs network. JavaScript, TypeScript and `.tsx` files each have a parser of their own.
 
 ## Usage
 
@@ -33,20 +33,20 @@ uv run dreck [path-or-fragment ...]
 Prints one line per function. `uv run dreck tests/fixtures/kotlin` prints:
 
 ```
+crap -  cc 4  cov -  tests/fixtures/kotlin/Orders.kt:10-14  label
 crap -  cc 3  cov -  tests/fixtures/kotlin/Orders.kt:4-8  total
-crap -  cc 3  cov -  tests/fixtures/kotlin/Orders.kt:10-14  label
 crap -  cc 1  cov -  tests/fixtures/kotlin/Orders.kt:17-19  describe
 ```
 
 Each line carries a label beside each number, so a line still reads on its own when the output is cut by `head`, filtered by `grep` or quoted alone:
 
-- `crap`: the CRAP score with one decimal, or `-` when coverage was not measured (see [Coverage reports](#coverage-reports)).
+- `crap`: the CRAP with one decimal, or `-` when the function is unscored: no coverage report covers its language (see [Coverage reports](#coverage-reports)).
 - `cc`: the cyclomatic complexity.
-- `cov`: the coverage with one decimal and `%`, or `-` when not measured.
+- `cov`: the coverage with one decimal and `%`, or `-` when the function is unscored.
 - the location, `file:start-end`: the file relative to the current directory (absolute when it lies outside it), and the function's first and last lines.
 - the name, last because some languages allow spaces in it: the function's own, without its class or package. Two functions can share a name (overloads, or `equals` in two classes), so a function is identified by its location.
 
-Lines with a CRAP score come first, worst first; functions without one follow, most complex first. Equal lines are ordered by path, then by first line. When no file is selected, dreck prints `No source files to analyze.`
+Scored functions come first, worst CRAP first; unscored ones follow, most complex first. Equal lines are ordered by path, then by first line. When no file is selected, dreck prints `No source files to analyze.`
 
 With no argument, the current directory is scored. An argument that names an existing file or folder is scored instead. Any other argument is a fragment: only files whose path, as the report prints it, contains it are scored, so a fragment naming a folder above the current directory matches nothing. A path that does not exist is read as a fragment too: a misspelled path usually matches nothing, and dreck prints `No source files to analyze.` and still exits 0.
 
@@ -60,10 +60,29 @@ uv run dreck tests Orders                      # score tests, only paths contain
 uv run dreck tests/fixtures/kotlin --coverage-report tests/fixtures/kotlin/kover.xml
 uv run dreck tests/fixtures/swift --coverage-report tests/fixtures/swift/lcov.info
 uv run dreck tests/fixtures/fsharp --coverage-report tests/fixtures/fsharp/coverage.cobertura.xml
+uv run dreck tests/fixtures/typescript --coverage-report tests/fixtures/typescript/lcov.info
 uv run dreck --changed                         # score the files changed since the last commit
 uv run dreck --changed-functions               # score the functions changed since the last commit
 uv run dreck --changed-functions tests/fixtures/kotlin --coverage-report tests/fixtures/kotlin/kover.xml
 uv run dreck --help
+```
+
+`uv run dreck tests Orders` prints the functions of every language together:
+
+```
+crap -  cc 4  cov -  tests/fixtures/fsharp/Orders.fs:7-11  label
+crap -  cc 4  cov -  tests/fixtures/kotlin/Orders.kt:10-14  label
+crap -  cc 4  cov -  tests/fixtures/swift/Orders.swift:10-16  label
+crap -  cc 4  cov -  tests/fixtures/typescript/Orders.ts:10-16  label
+crap -  cc 3  cov -  tests/fixtures/kotlin/Orders.kt:4-8  total
+crap -  cc 3  cov -  tests/fixtures/swift/Orders.swift:4-8  total
+crap -  cc 3  cov -  tests/fixtures/typescript/Orders.ts:4-8  total
+crap -  cc 2  cov -  tests/fixtures/fsharp/Orders.fs:3-5  total
+crap -  cc 1  cov -  tests/fixtures/fsharp/Orders.fs:13-13  describe
+crap -  cc 1  cov -  tests/fixtures/kotlin/Orders.kt:17-19  describe
+crap -  cc 1  cov -  tests/fixtures/swift/Orders.swift:19-21  describe
+crap -  cc 1  cov -  tests/fixtures/typescript/Orders.ts:2-2  constructor
+crap -  cc 1  cov -  tests/fixtures/typescript/Orders.ts:19-19  describe
 ```
 
 Options:
@@ -72,7 +91,7 @@ Options:
 - `--coverage-report <path>`: read coverage from this report file, or from every report in this folder; may be repeated. See [Coverage reports](#coverage-reports). `uv run dreck tests/fixtures/kotlin --coverage-report tests/fixtures/kotlin/kover.xml` prints:
 
   ```
-  crap 4.1  cc 3  cov 50.0%  tests/fixtures/kotlin/Orders.kt:10-14  label
+  crap 6.0  cc 4  cov 50.0%  tests/fixtures/kotlin/Orders.kt:10-14  label
   crap 3.1  cc 3  cov 75.0%  tests/fixtures/kotlin/Orders.kt:4-8  total
   crap 2.0  cc 1  cov 0.0%  tests/fixtures/kotlin/Orders.kt:17-19  describe
   ```
@@ -80,25 +99,34 @@ Options:
   and `uv run dreck tests/fixtures/swift --coverage-report tests/fixtures/swift/lcov.info` prints:
 
   ```
+  crap 4.6  cc 4  cov 66.7%  tests/fixtures/swift/Orders.swift:10-16  label
   crap 4.1  cc 3  cov 50.0%  tests/fixtures/swift/Orders.swift:4-8  total
-  crap 3.3  cc 3  cov 66.7%  tests/fixtures/swift/Orders.swift:10-16  label
   crap 2.0  cc 1  cov 0.0%  tests/fixtures/swift/Orders.swift:19-21  describe
   ```
 
   and `uv run dreck tests/fixtures/fsharp --coverage-report tests/fixtures/fsharp/coverage.cobertura.xml` prints:
 
   ```
-  crap 3.3  cc 3  cov 66.7%  tests/fixtures/fsharp/Orders.fs:7-11  label
+  crap 4.6  cc 4  cov 66.7%  tests/fixtures/fsharp/Orders.fs:7-11  label
   crap 2.5  cc 2  cov 50.0%  tests/fixtures/fsharp/Orders.fs:3-5  total
   crap 2.0  cc 1  cov 0.0%  tests/fixtures/fsharp/Orders.fs:13-13  describe
+  ```
+
+  and `uv run dreck tests/fixtures/typescript --coverage-report tests/fixtures/typescript/lcov.info` prints:
+
+  ```
+  crap 8.7  cc 4  cov 33.3%  tests/fixtures/typescript/Orders.ts:10-16  label
+  crap 3.1  cc 3  cov 75.0%  tests/fixtures/typescript/Orders.ts:4-8  total
+  crap 2.0  cc 1  cov 0.0%  tests/fixtures/typescript/Orders.ts:19-19  describe
+  crap 1.0  cc 1  cov 100.0%  tests/fixtures/typescript/Orders.ts:2-2  constructor
   ```
 
 - `--changed`: score only the files git reports as added, modified or untracked, among the files the paths, fragments and skips select. A deleted file is left out, and a renamed one is its new name.
 - `--changed-functions`: score only the functions holding a line changed since the last commit (`git diff HEAD`, staged or not), and every function of an untracked file, among the files the paths, fragments and skips select. A deletion counts as a change to the line above it. Before the repository's first commit, every function of a changed file is scored. It implies `--changed`.
 
-  The coverage rule is applied to every function of the changed files before the others are dropped, so a function prints the numbers a run without the option gives it, as long as the reports cover its language in those files.
+  With either option, the reports are asked about every file the paths, fragments and skips select, as in a run without it, and only the changed files' functions are printed. So a function prints the numbers a run without the option gives it: a changed function the reports leave out scores 0% once they hold one of its language's files or classes among the selected files, changed or not, and a report path two selected files could claim is refused as in a full run.
 
-With either option, git is asked where the files are: in each folder named as an argument, or a named file's folder, or the current directory when no path is named. A run inside one folder of a larger repository therefore scores only that folder's changed files: a change elsewhere in the repository is not scored, nor a changed file the skips leave out, such as a test file, unless it is named as an argument. A path in another repository reads that repository's changes. Only the changed files are passed to the reports, so Xcode derived data converts only them. On a clean tree nothing is selected: dreck prints `No source files to analyze.` before reading any report and exits 0, even when a `--coverage-report` path does not exist.
+With either option, git is asked where the files are: in each folder named as an argument, or a named file's folder, or the current directory when no path is named. A run inside one folder of a larger repository therefore scores only that folder's changed files: a change elsewhere in the repository is not scored, nor a changed file the skips leave out, such as a test file, unless it is named as an argument. A path in another repository reads that repository's changes. An unchanged file is read only when needed to tell whether a report covers its language, and its parse errors are not named. On a clean tree nothing is changed: dreck prints `No source files to analyze.` before reading any report and exits 0, even when a `--coverage-report` path does not exist.
 
 Exit codes:
 
@@ -112,8 +140,42 @@ dreck starts no test run and finds no report on its own: it reads the reports pa
 | Language | Report to pass | How a function is found in it |
 |---|---|---|
 | F# | the Cobertura reports `dotnet test --collect:"Code Coverage;Format=cobertura"` writes, one per test project (a folder holding them all can be passed) | by its file and line range: the share of the conditions on its lines that ran when the report gives `condition-coverage` there, otherwise the share of its lines that ran. A file the reports list with no line in the function's range scores 0%. |
+| JavaScript and TypeScript | an LCOV report (`lcov.info`) | by its file and line range. A function the report lists as never called scores 0%. Otherwise, the share of the branches on its lines that ran, leaving out each branch the report gives a single path, such as a default value, unless it is an `if` without an `else`; when no branch is left, the share of its lines that ran. A function in a listed file with nothing recorded on its lines scores 100% when it is empty and was called, and 0% otherwise. |
 | Kotlin | Kover's XML report (`build/reports/kover/report.xml`), or a JaCoCo XML report | by its JVM class (`pkg.Outer$Inner`, or `pkg.FileKt` and `@file:JvmName` for a top-level function) and its name; the instructions of every method the function compiles into add up: its own, a value-class mangling (`name-<hash>`) and its lambdas, default-argument bridges and `internal` suffixes (`name$…`). Kover writes no line numbers, so overloads share one percentage. |
 | Swift | Xcode derived data: the folder `xcodebuild test -enableCodeCoverage YES -derivedDataPath <folder>` leaves, or the folder right above it; or the export `swift test --enable-code-coverage` writes (`swift test --show-codecov-path` names it); or an LCOV file | by its file and line range: the share of the branches on its lines that ran when the report has LCOV branch records there, otherwise the share of its executable lines that ran. A file the reports list with no executable line in the function's range scores 0%. |
+
+For Jest, pass the `lcov.info` that `jest --coverage` writes in its `coverageDirectory`: by default, `coverage/` inside the folder Jest's `rootDir` names. Jest names each file relative to the folder it ran in, so run Jest and dreck in the package's own folder. In a repository with several packages, run them once per package, each time with that package's report: from the repository's root, files with the same path in two packages, such as `src/main.ts`, cannot be told apart. The `coverage/` folder can be passed instead of the file: the other reports Jest writes there by default change no score. If `cobertura` was added to Jest's reporters, pass the file: a Cobertura report in the folder wins over it, and some functions would score differently, since Jest's leaves out some branches, adds some lines and does not say which branches have a single path, and dreck reads no calls from it.
+
+Jest records a default value (`now = new Date()`) as a branch with a single path, which runs only when a call leaves the argument out. For JavaScript and TypeScript, dreck does not count such branches, so a function whose every call passed the argument is not marked down; the cost is that a default value no test uses does not show in the coverage. For the other languages they count.
+
+For an Angular project whose `test` target in `angular.json` uses the `@angular/build:karma` builder, add `{ type: 'lcovonly' }` to the `reporters` of `coverageReporter` in its `karma.conf.js`: the file Angular generates (`ng generate config karma`) asks only for an HTML report and a summary, neither of which dreck reads. `ng test --code-coverage --watch=false` then writes `lcov.info` in the folder that `dir` and `subdir` of `coverageReporter` name, `coverage/<project>/` in the generated file. Karma names each file relative to the folder `ng test` ran in, so run dreck there.
+
+In a Karma report an `if` without an `else` is also a branch with a single path: how often it was entered, not how often it was skipped. dreck finds these `if`s in the source and counts each as two paths, as Jest does. The path past the `if` counts as run when its line ran more often than the `if` was entered, so a function whose only branch is an `if` that was always skipped, or always entered, scores 50%. That second path is worked out, not recorded, and can be wrong:
+
+- When the condition throws, the `if` looks skipped.
+- When other code on the line runs more often, the `if` looks skipped too: a field on one line, `discard = () => { if (!this.saving()) this.emit(); }`, reads 100% even when the `if` was entered on every call, because creating the field also runs the line.
+- When another branch of one path starts on the line of such an `if` (a default value, a `switch` with one label, or an `if` with one of the Istanbul comments below), the two cannot be told apart, and none of the function's single paths count.
+- When the report has no branch with two paths in the file and counts every line of it up to the last one it records, as in a short file with a statement on each line but those of a closing `}` at its end, dreck takes the file for one V8 measured (below), and an `if` in it does not count.
+
+An `if` right after an Istanbul comment that leaves a side out, `/* istanbul ignore else */` or `/* istanbul ignore if */`, has a single path because its author asked for it, with Jest too. dreck does not count it. Two cases go wrong:
+
+- When the comment follows a function's `{` on the same line, TypeScript drops it as it compiles, so Istanbul never sees it; dreck still does, and leaves the `if` out of a Karma report.
+- When `/* istanbul ignore next */` leaves a ternary, an `&&` or a `switch` one path on the line of an `if` without an `else`, that path can be taken for the `if`, with Jest too, and count as two.
+
+The calls an LCOV report lists for each function correct two readings in JavaScript and TypeScript:
+
+- A function that was never called scores 0%, even when its first line ran without a call, as the line of a constant does when the file loads and that of a field when an object of its class is created. A constant or field that holds several functions scores 0% when none of them was called, whatever else in its value ran.
+- An empty function that was called, such as `ngOnInit() {}`, scores 100%, though the report holds no line for it. One with a default value still scores 0% when nothing else is recorded for it.
+
+Calls are matched by line. So when functions share a line and one of them was called, one that was not is still scored by its branches or lines, and can read above 0%; an empty one that was called reads 0%. When the report's list of functions and its list of calls do not line up, dreck ignores the calls of that file.
+
+Jest with `coverageProvider: 'v8'` lists only the functions with a name, but its report holds a path for each one that ran. So `const card = memo((a) => { const inner = () => 1; return a; })` is scored by its lines when it was called, even if `inner` never was. This can go wrong:
+
+- If `card` itself was never called, the report may list nothing on its lines, as for the last of several fields in a class no test creates. Then the lines decide, and the function can read above 0%.
+- A block of code that ran has a path too, and so has the setting of a class's fields. So a function never called is scored by its lines when it shares one with a loop outside it, when it is the first field of a class, or its first `static` one, and the fields were set, or when it is a field such as `pick = this.flag ? () => 1 : () => 2` and objects were created with both flags.
+- In code Jest compiles (TypeScript, or JavaScript through Babel, its default for `.js`), a `card` that starts on the file's first line, or on the second when the first is empty, reads 0% though it ran.
+
+Node's own test runner (`node --test --experimental-test-coverage --test-reporter=lcov`) measures with V8: every branch in its report has a single path, and is a function that ran or a block of code, not a side of an `if`. An `if` can have no branch at all, as when it was always entered and the code after it ran too. So dreck scores a function that was called by its lines, and one whose only `if` was never skipped can read 100%. It tells such a report by its branches of one path and its count of lines, which takes in every line of the file; Jest's with `coverageProvider: 'v8'` is told the same way. The runner marks a line as not run only when the whole line belongs to code that never ran, so an `if (x) return 1;` on one line counts as run once its condition is checked. A function that was never called scores 0% here too, unless it shares a line with one that was (of `export const pair = () => 1, twin = () => 2;` with only `pair` called, both read 100%), or it is the last of several fields in a class no test creates, which the report does not list, so its lines decide.
 
 A report is told by its content, not its name:
 
@@ -123,13 +185,13 @@ A report is told by its content, not its name:
 - JSON whose `type` is `llvm.coverage.json.export` is an llvm-cov export, as `swift test --enable-code-coverage` writes; it is read without `xcrun`.
 - A folder holding `Build/ProfileData/<device>/*.profdata`, or one folder above such a folder, is Xcode derived data. It is not searched for other reports (its package checkouts hold report-like fixtures): each profile is converted in memory with `xcrun llvm-cov export` against the test bundles and apps built beside it in `Build/Products`, with `xcrun lipo` choosing each binary's architecture. This needs macOS with Xcode; it starts no test run and writes no file.
 
-In a folder, files that are no report are skipped quietly. Methods of one class add up across reports, and a file reached twice, as a folder and by name, is read once. The line counts of derived data and exports add up line by line, whatever the order the paths are given in, so a line is covered when any of them covered it; only the files being scored are kept from them. Cobertura reports merge line by line: a line is covered when any report covered it, and its conditions keep the highest counts any report gives, whatever the order the reports are read in. Of two LCOV records of one file, the last read wins. Counts from derived data or an export are kept under each file's absolute path, so they replace only an LCOV record written under that same absolute path; an LCOV record that names the file otherwise stays beside them, and one that names it as dreck prints it, relative to the current directory, is found before them. A Cobertura record, kept under the file's path relative to the current directory, replaces an LCOV record written under that same path, so for one file Cobertura wins over LCOV.
+In a folder, files that are no report are skipped quietly. Methods of one class add up across reports, and a file reached twice, as a folder and by name, is read once. The line counts of derived data and exports add up line by line, whatever the order the paths are given in, so a line is covered when any of them covered it; only the selected files are kept from them. Cobertura reports merge line by line: a line is covered when any report covered it, and its conditions keep the highest counts any report gives, whatever the order the reports are read in. Of two LCOV records of one file, the last read wins. Counts from derived data or an export are kept under each file's absolute path, so they replace only an LCOV record written under that same absolute path; an LCOV record that names the file otherwise stays beside them, and one that names it as dreck prints it, relative to the current directory, is found before them. A Cobertura record, kept under the file's path relative to the current directory, replaces an LCOV record written under that same path, so for one file Cobertura wins over LCOV.
 
 A report path is matched to a source file by path, not by name alone: an exact path wins (as written, absolute, or without a leading `src/`); otherwise a report path that ends with the source's path wins, the one with the fewest extra folders, and two equally close match nothing; otherwise a report path that is a shorter tail of the source's path matches when no other source file ends with it. A report path never goes to a shorter source path when a longer source file matches it better, so `b/main.swift` does not take the record of `a/b/main.swift`.
 
 Which functions get a number:
 
-- Once a report holds one of a language's classes or files, every function of that language gets coverage and CRAP: a function the reports leave out scores 0%, so it sorts with the other scores instead of sinking among the unmeasured.
+- Once a report holds one of a language's classes or files, every function of that language gets coverage and CRAP: a function the reports leave out scores 0%, so it sorts with the other scores instead of sinking among the unscored.
 - A language none of whose classes or files is in a given report prints `-`, with one hint on standard error naming the reports to pass for it.
 - Without `--coverage-report`, every function prints `-` and no hint is printed: that is the ordinary complexity-only run.
 
@@ -137,7 +199,7 @@ Which functions get a number:
 
 A project whose agents run dreck can paste this paragraph into its `AGENTS.md`:
 
-> dreck prints one line per function, worst first: `crap <score>  cc <complexity>  cov <coverage>  <file>:<start>-<end>  <name>`. `-` for `crap` and `cov` means coverage was not measured for that function; those lines follow the scored ones, most complex first. `cov 0.0%` means the reports cover the function's language but not the function. The file is relative to the folder dreck ran in, not to the repository root. Cite a function by its location, not by its name: two functions can share a name. `No source files to analyze.` means nothing was selected; with `--changed-functions`, that the working tree holds no uncommitted change in the folder. dreck writes no file.
+> dreck prints one line per function, worst first: `crap <crap>  cc <complexity>  cov <coverage>  <file>:<start>-<end>  <name>`. `-` for `crap` and `cov` means the function is unscored: no coverage report covers its language; those lines follow the scored ones, most complex first. `cov 0.0%` means the reports cover the function's language but not the function. The file is relative to the folder dreck ran in, not to the repository root. Cite a function by its location, not by its name: two functions can share a name. `No source files to analyze.` means nothing was selected; with `--changed-functions`, that the working tree holds no uncommitted change in the folder. dreck writes no file.
 
 ### What is skipped
 
@@ -145,11 +207,13 @@ Folders `.git`, `.hg`, `.svn`, `.idea` and `.vscode` are never scanned.
 
 For F#, `.fs` and `.fsx` files are read (not `.fsi` signatures), and these are skipped at any depth below the scanned folder: .NET build output in `bin` and `obj` folders; test code in folders named `test` or `tests`, or whose name ends in `.Test` or `.Tests` (`Demo.Tests/`). A file or folder named as an argument is scored even so: `dreck Demo/test` scores test code. The scanned folder's own name never causes a skip, so a project checked out in a folder called `test` or `bin` is scanned.
 
+For JavaScript and TypeScript, these are skipped at any depth below the scanned folder: dependencies and tool output in `node_modules`, `dist`, `coverage`, `.angular`, `build`, `out` and `vendor` folders; test code in folders named `test`, `tests`, `__tests__` or `__mocks__`; test files, whose name ends in `.spec` or `.test` before the extension (`orders.spec.ts`); and declaration files (`.d.ts`, `.d.mts`, `.d.cts`), which hold no code. A folder named as an argument is scored even so: `dreck api/test` scores test code; inside it, test files and declaration files are still skipped unless they are named themselves. The scanned folder's own name never causes a skip. A Node package's scripts in a `bin` folder are not scanned either, as the last paragraph of this section says; name the folder to score them.
+
 For Swift, these are skipped at any depth below the scanned folder: tool output and checkouts in `.build`, `DerivedData`, `Pods` and `Carthage` folders; any folder or file whose name ends in `Tests` or `Tests.swift` (`Tests/`, `AppTests/`, `AppUITests/`, `BoardTests.swift`); and the package manifest, `Package.swift`. A file or folder named as an argument is scored even so: `dreck AppTests` scores test code, and a named `Package.swift` is scored. The scanned folder's own name never causes a skip.
 
 For Kotlin, only `.kt` files are read (not `.kts` scripts), and these are skipped: `build` folders above `src/` (a package folder called `build` inside `src/` is scored); `.gradle` folders at any depth below the scanned folder; any source set under `src/` whose name contains "test" (`test`, `androidTest`, `commonTest`, `testFixtures`); files ending in `Test.kt`, `Tests.kt` or `Spec.kt`. Scoring `src` still skips its test source sets, but a test file or test folder named as an argument (`src/test`) is scored; inside a named folder, files ending in `Test.kt`, `Tests.kt` or `Spec.kt` are still skipped unless they are named themselves. The scanned folder's own name never causes a skip: a project checked out in a folder called `build` is scanned. Run dreck from the module or project root, not from inside a source set: scanning `src/main` directly, a package folder called `build` is taken for build output and skipped.
 
-A folder below the scanned folder that holds no project source of any language is never entered, whichever language names it: `.build`, `DerivedData`, `Pods` and `Carthage` (Swift), `.gradle` (Kotlin), `bin` and `obj` (F#). This holds for every language's files: a Kotlin or F# file inside a SwiftPM checkout in `.build` is not scored, and a source folder of any language that has one of these names, such as a package folder called `bin` or `obj`, is left out with everything in it. Any other folder is left out of the walk only when every language skips it; a file inside it is still skipped by its own language's rules.
+A folder below the scanned folder that holds no project source of any language is never entered, whichever language names it: `.build`, `DerivedData`, `Pods` and `Carthage` (Swift), `.gradle` (Kotlin), `bin` and `obj` (F#), `node_modules` and `.angular` (JavaScript and TypeScript). This holds for every language's files: a Kotlin or F# file inside a SwiftPM checkout in `.build` is not scored, and a source folder of any language that has one of these names, such as a package folder called `bin` or `obj`, is left out with everything in it. Any other folder is left out of the walk only when every language skips it; a file inside it is still skipped by its own language's rules.
 
 ### Standard error
 
@@ -174,32 +238,40 @@ These warnings may be printed; the report is printed in full either way:
 - `dreck: <file>: unreadable <format> report (<reason>); skipped.`: a damaged report inside a given folder, where `<format>` is `Cobertura`, `JaCoCo or Kover`, `LCOV` or `llvm-cov JSON export`; the folder's other reports are read.
 - `dreck: <file>: Cobertura report with branch lines that ran and carry no condition-coverage, …`, once per report: the report marks a line as a branch that ran but gives no condition counts, as a solution-wide `dotnet test` leaves when it merges its test projects' reports, so the functions on those lines may score wrongly. Running `dotnet test` with `VSTEST_DISABLE_ARTIFACTS_POSTPROCESSING=1` keeps one report per test project.
 - `dreck: lipo could not read the architecture of <binaries>; llvm-cov gets no -arch.`: derived data is still converted, without naming an architecture.
-- `dreck: --coverage-report <path>: matches none of the files being scored; was it made in another checkout or for another project?`: no report at that path holds one of the functions scored. With `--changed` or `--changed-functions`, only the changed files are scored, so the question ends `…, or before the files changed?`: a report made before a file was added holds none of its functions, and for Kotlin neither does one made before all of an edited file's classes were added. An edited file the report still holds, by path for F# and Swift or by class for Kotlin, is matched instead, and its functions the report lacks score 0%.
-- `dreck: Kotlin: coverage and CRAP show -; no coverage report given matches its files. Pass --coverage-report <Kover's XML report>.`, for Swift `… Pass --coverage-report <Xcode derived data or a swift test export>.`, or for F# `… Pass --coverage-report <the Cobertura reports of dotnet test>.`: one hint per language none of whose classes or files is in a given report.
+- `dreck: --coverage-report <path>: matches none of the files being scored; was it made in another checkout or for another project?`: no report at that path holds one of the functions of the selected files. With `--changed` or `--changed-functions` the question is asked about every selected file, not only the changed ones, so a change to files the report does not hold prints no warning: their functions score 0% when the report holds another file or class of their language.
+- `dreck: Kotlin: coverage and CRAP show -; no coverage report given matches its files. Pass --coverage-report <Kover's XML report>.`, for JavaScript and TypeScript `… Pass --coverage-report <an LCOV report (lcov.info)>.`, for Swift `… Pass --coverage-report <Xcode derived data or a swift test export>.`, or for F# `… Pass --coverage-report <the Cobertura reports of dotnet test>.`: one hint per language none of whose classes or files is in a given report.
 
 Each file the grammar cannot fully parse is named in a warning (`dreck: <file> has parse errors; scored as parsed`); the functions it could read are still scored. A source file dreck cannot open, for lack of permission for instance, is named on standard error (`dreck: <file> cannot be read; skipped`) and left out. Each run ends with one summary line, whose count of files scanned leaves out the files that could not be read, and whose count of functions is the lines printed (with `--changed-functions`, the functions holding a changed line):
 
 ```
-dreck: 468 files scanned, 1251 functions scored, 0 files with parse errors, 0.40s
+dreck: 468 files scanned, 1251 functions, 0 files with parse errors, 0.40s
 ```
 
 ## What F# counts
 
 A function is a `let` function at module or type level, a member, an active pattern (named by its pattern text, `|Even|Odd|`), a lambda bound to a value (`let handler = fun …` or `= function …`), or a value bound to an object expression, which carries the complexity of its members. A function, lambda or object expression inside another stays part of it. Other values, such as a partial application or a composition, are not scored. `let Some y = opt` and other `let`s whose name starts with a capital letter are read as union-case patterns, not functions.
 
-Its complexity is 1, plus one for each `if`, `elif`, `for` (also `for … ->`), `while`, `when` guard on an arm, `&&` and `||`; one for each arm of a `match`, `match!` or `function` other than the first, since a `match` is taken to cover its type; and one for each handler of `try … with`. Arms on one line count as arms on their own lines do. `let!` and combinators such as `Option.map` add nothing.
+Its complexity is 1, plus one for each `if`, `elif`, `for` (also `for … ->`), `while`, `when` guard on an arm, `&&` and `||`; one for each arm of a `match`, `match!` or `function` that has two or more, the catch-all `_` included; and one for each handler of `try … with`. A `match` with a single arm, such as `match wrapped with | Wrapper v -> v`, unwraps a value and adds nothing, though a `when` guard on that arm still adds one. Arms on one line count as arms on their own lines do. An `if … else` adds one for the `if` and nothing for the `else`, so a `match` with two arms adds 2 where the same choice written as `if … else` adds 1. `let!` and combinators such as `Option.map` add nothing.
+
+## What JavaScript and TypeScript count
+
+A function is a `function` declaration with a name, generators included; a method with a body in a class, also a constructor, a getter, a setter or a static method; or a class field, or a `const`, `let` or `var` at the top of the file or of a `namespace`, whose value is a function or contains one at any depth, named after it: `const double = (n) => n * 2`, `total = computed(() => …)`, `const routes = [{ canActivate: [() => …] }]`. A method's name is printed without its class, and a constructor prints as `constructor`. Everything inside a function stays part of it: a callback, a nested function, a method of an object literal, a class. So a field or constant is one function whatever its value holds, and its complexity counts every decision in it. A function inside a class does not count for this: when the value is a class or only holds one (`const Box = class { … }`, `mixin(class { … })`), the methods and fields of the class are read as those of any class, not the constant or field around it. When the value also holds a function outside the class (`mixin(() => …, class { … })`), all of it is one function, the class included. A decorator on a field is part of the field, but a function in the decorator alone does not make the field a function: `@Input({ transform: (v) => v ?? 0 }) value = 0` is not scored. In JavaScript a decorator above a method is part of the method, so its lines and decisions, those of a function passed to it included, count in the method; in TypeScript they do not.
+
+Not scored are overload signatures, abstract methods and interface members, which have no body; a field or constant whose value contains no function, or one that takes its value apart (`const { a, b } = …`); a constant inside a block such as an `if` at the top of the file; and a function bound to no name of its own: one passed to a decorator or to a call at the top of the file (an Express route's handler), an anonymous `export default function () { … }`, or one assigned to `module.exports` or `exports.x`.
+
+Its complexity is 1, plus one for each `if`, `for`, `for … in`, `for … of`, `while`, `do … while`, `catch`, ternary `? :`, `&&`, `||`, `??` and optional chaining `?.` (`a?.b`, `a?.[0]`, `a?.()`), also inside JSX; and one for each `case` label of a `switch`, `default` included (`case 1: case 2:` counts twice). `&&=`, `||=`, `??=` and conditional types (`T extends U ? A : B`) add nothing. An `if … else` adds one for the `if` and nothing for the `else`, so a `switch` with one case and a `default` adds 2 where the same choice written as `if … else` adds 1.
 
 ## What Kotlin counts
 
 A function is a `fun` with a body, block or expression, that is not inside another function, a lambda or an anonymous object; a local function, lambda or anonymous object stays part of the function around it. Constructors, `init` blocks, property accessors and abstract functions are not scored.
 
-Its complexity is 1, plus one for each `if`, `for`, `while`, `do … while`, `catch`, `&&`, `||`, `?:` and `?.`, and one for each `when` arm other than `else`.
+Its complexity is 1, plus one for each `if`, `for`, `while`, `do … while`, `catch`, `&&`, `||`, `?:` and `?.`, and one for each `when` arm, `else` included. An `if … else` adds one for the `if` and nothing for the `else`, so a `when` with one arm and an `else` adds 2 where the same choice written as `if … else` adds 1.
 
 ## What Swift counts
 
 A function is a `func`, an `init`, a `deinit` or a `subscript` with a body, or a property with a body: a computed property (its getter and setter are one function), a property with `willSet` or `didSet`, or a property initialised by a closure (`lazy var cache = { … }()`). Its name is the function's or the property's, or `init`, `deinit` or `subscript`. A function, closure or type inside another function stays part of it. Protocol requirements, which have no body, are not scored.
 
-Its complexity is 1, plus one for each `if`, `guard`, `for`, `while`, `repeat … while`, `catch`, `&&`, `||`, `??`, ternary `? :` and optional chaining `?.`; one for each `switch` case other than `default` (`case .a, .b:` counts once); one for each comma between the conditions of an `if`, `guard` or `while`; and one for each `where` on a `for`, a `case` or a `catch`. `try?`, `as?` and `init?` add nothing.
+Its complexity is 1, plus one for each `if`, `guard`, `for`, `while`, `repeat … while`, `catch`, `&&`, `||`, `??`, ternary `? :` and optional chaining `?.`; one for each `switch` case, `default` included (`case .a, .b:` counts once); one for each comma between the conditions of an `if`, `guard` or `while`; and one for each `where` on a `for`, a `case` or a `catch`. `try?`, `as?` and `init?` add nothing. An `if … else` adds one for the `if` and nothing for the `else`, so a `switch` with one case and a `default` adds 2 where the same choice written as `if … else` adds 1.
 
 ## Adding a language
 
@@ -209,12 +281,12 @@ A language is one file, `src/dreck/languages/<language>.py`, exposing `SPEC`, a 
 - `extensions`: the file extensions it reads (`.fs`, `.fsx`).
 - `skips`: whether a file or folder below the scanned folder is left out (test code, build output, dependencies). It gets the path starting with the scanned folder's own name, which is context only, never a reason to skip.
 - `prunes` (optional): folders that hold no project source of any language, such as the language's build output or dependency checkouts. The walk enters none of them below the scanned folder, for every language, so name only folders no language keeps code in.
-- `functions`: the functions of one file, given its text and its path as the report prints it, each with its name, complexity and lines, and whether the grammar could not fully parse the file. `src/dreck/treesitter.py` parses with the language pack's grammar and counts complexity from a decision test.
+- `functions`: the functions of one file, given its text and its path as the report prints it, each with its name, complexity and lines (and, for `BY_FILE_PATHS_AND_CALLS`, the lines where each `if` without an `else` starts, those of each branch any report gives a single path, such as a default value, and `file_start`, the line where a V8 report puts the path of the file itself, 1 unless given), and whether the grammar could not fully parse the file. `src/dreck/treesitter.py` parses with the language pack's grammar and counts complexity from a decision test.
 - `reports`: in words, the reports to pass for the language, for its hint.
-- `lookup`: how its functions are found in the reports: `BY_FILE_LINES` for a report by file and line, `BY_JVM_CLASS` for one by JVM class and method (`src/dreck/coverage.py`). A report format dreck does not read yet is added to `coverage.py`, named after the format, not the language.
+- `lookup`: how its functions are found in the reports: `BY_FILE_LINES` for a report by file and line, `BY_FILE_PATHS_AND_CALLS` for the same, leaving out the branches an LCOV report gives a single path except each `if` without an `else`, and scoring 0% a function the report lists with no call, `BY_JVM_CLASS` for one by JVM class and method (`src/dreck/coverage.py`). A report format dreck does not read yet is added to `coverage.py`, named after the format, not the language.
 
 The engine, `src/dreck/*.py`, names no language: `tests/test_engine.py` fails when an engine module names one, its module or one of its extensions below its first-line origin comment. The README's sections on what is skipped, what each language counts and its reports change in the same change.
 
 ## Credits
 
-dreck is cut from [crapper](https://github.com/felipearpa/crapper), a fork of [unclebob/crapper](https://github.com/unclebob/crapper) by Robert C. Martin, released under the 0BSD licence: the CRAP formula, its rounding and the coverage rule (`crap.py`), the report format detection, the Cobertura, JaCoCo, Kover and LCOV readers, the matching of report paths to source files and the lookups by JVM class and by file and line range (`coverage.py`), the conversion of Xcode derived data and the reading of llvm-cov exports (`llvm.py`), the data types (`model.py`), the `complexity` helper (`treesitter.py`) and the F#, Kotlin and Swift readers (`languages/fsharp.py`, `languages/kotlin.py`, `languages/swift.py`) are copied or adapted from it, and the F# skip rules are written from its rules. Its shape comes from [doppel](https://github.com/felipearpa/doppel): the language specs and their discovery (`spec.py`, `discover.py`), the tree-sitter helpers (`treesitter.py`), the reading of files and the printing of paths (`scan.py`, `paths.py`), the command line (`cli.py`), what git reports as changed (`changed.py`) and the Kotlin and Swift skip rules are copied or adapted from it. doppel took its folder walk, tree-sitter helpers, file reading, command line and git code from [dryer](https://github.com/unclebob/dryer) by Robert C. Martin, also under the 0BSD licence, so those files descend from dryer too. Each copied file names the file it came from, and dryer's beside doppel's where doppel took it from dryer.
+dreck is cut from [crapper](https://github.com/felipearpa/crapper), a fork of [unclebob/crapper](https://github.com/unclebob/crapper) by Robert C. Martin, released under the 0BSD licence: the CRAP formula, its rounding and the coverage rule (`crap.py`), the report format detection, the Cobertura, JaCoCo, Kover and LCOV readers, the matching of report paths to source files and the lookups by JVM class and by file and line range (`coverage.py`), the conversion of Xcode derived data and the reading of llvm-cov exports (`llvm.py`), the data types (`model.py`), the `complexity` helper (`treesitter.py`) and the F#, JavaScript and TypeScript, Kotlin and Swift readers (`languages/fsharp.py`, `languages/typescript.py`, `languages/kotlin.py`, `languages/swift.py`) are copied or adapted from it, and the F#, JavaScript and TypeScript skip rules are written from its rules. Its shape comes from [doppel](https://github.com/felipearpa/doppel): the language specs and their discovery (`spec.py`, `discover.py`), the tree-sitter helpers (`treesitter.py`), the reading of files and the printing of paths (`scan.py`, `paths.py`), the command line (`cli.py`), what git reports as changed (`changed.py`) and the Kotlin and Swift skip rules are copied or adapted from it. doppel took its folder walk, tree-sitter helpers, file reading, command line and git code from [dryer](https://github.com/unclebob/dryer) by Robert C. Martin, also under the 0BSD licence, so those files descend from dryer too. Each copied file names the file it came from, and dryer's beside doppel's where doppel took it from dryer.
