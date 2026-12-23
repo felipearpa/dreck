@@ -10,9 +10,10 @@ from __future__ import annotations
 import re
 import sys
 import xml.etree.ElementTree as ET
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from functools import cached_property, partial
+from functools import cached_property
 from pathlib import Path, PureWindowsPath
 from urllib.parse import unquote
 
@@ -29,14 +30,22 @@ class ReportError(Exception):
 class Lines(dict):
     """One file's lines, `line → (covered, total)`, and its branches, `line → (covered, total)`.
 
-    Each `BRDA` record on a line counts as one branch. `paths` splits an LCOV
-    record's counts by the branch each path belongs to, `line → branch → (covered, total)`.
+    Each `BRDA` record on a line counts as one branch. Only an LCOV record fills
+    the rest: `paths` splits its counts by the branch each path belongs to,
+    `line → branch → (times its paths ran, paths)`; `hits` holds how often each
+    line ran; `calls` the first line and the calls of each function it lists;
+    `size` how many lines it says it counts (`LF`); `branches_last` whether it
+    gives its branches after its lines.
     """
 
     def __init__(self):
         super().__init__()
         self.branches: dict[int, tuple[int, int]] = {}
         self.paths: dict[int, dict[str, tuple[int, int]]] = {}
+        self.hits: dict[int, int] = {}
+        self.calls: list[tuple[int, int]] = []
+        self.size = 0
+        self.branches_last = False
 
 
 @dataclass
@@ -261,34 +270,100 @@ def _sum(found: dict[int, tuple[int, int]], start: int, end: int) -> tuple[int, 
     return covered, total
 
 
-def _single_paths(record: Lines, start: int, end: int) -> tuple[int, int]:
-    """The branches an LCOV record gives one path only."""
-
-    singles = [
-        covered
-        for number in range(start, end + 1)
-        for covered, total in record.paths.get(number, {}).values()
-        if total == 1
-    ]
-    return sum(singles), len(singles)
-
-
-def _lines_percent(reports: Reports, function: Function, single_paths: bool = True) -> float | None:
-    """Branch coverage of the function's lines when they hold a branch record, line coverage otherwise.
-
-    Without `single_paths`, a branch an LCOV record gives one path only is no branch.
-    """
+def _lines_percent(reports: Reports, function: Function) -> float | None:
+    """Branch coverage of the function's lines when they hold a branch record, line coverage otherwise."""
 
     record = reports.record(function.path)
     if record is None:
         return None
     covered, total = _sum(record.branches, function.start_line, function.end_line)
-    if not single_paths:
-        single_covered, single_total = _single_paths(record, function.start_line, function.end_line)
-        covered, total = covered - single_covered, total - single_total
     if total:
         return _percent(covered, total)
     return _percent(*_sum(record, function.start_line, function.end_line))
+
+
+def _measured_by_v8(record: Lines) -> bool:
+    """Whether V8 did the counting: every branch has one path, and the record counts every line of the file.
+
+    Its paths are functions and blocks, not the sides of an `if`. Istanbul
+    counts only the lines where a statement starts.
+    """
+
+    single = all(paths == 1 for branches in record.paths.values() for _runs, paths in branches.values())
+    return single and record.size >= max(record, default=0)
+
+
+def _tells_plain_ifs(record: Lines, function: Function, singles: Counter[int]) -> bool:
+    """Whether the record holds every plain `if` of the function, given its branches of one path counted by line.
+
+    A plain `if` and another branch of one path on one line cannot be told apart.
+    """
+
+    if _measured_by_v8(record):
+        return False
+    for line, count in Counter(function.plain_ifs).items():
+        if len(record.paths.get(line, {})) < count:
+            return False
+        if singles[line] and (line in function.single_paths or singles[line] != count):
+            return False
+    return True
+
+
+def _paths(record: Lines, function: Function) -> tuple[int, int]:
+    """The paths of the function's branches, leaving out a branch of one path unless it is a plain `if`.
+
+    A plain `if` counts as two: the path past it ran when its line ran more
+    often than its block was entered.
+    """
+
+    singles = [
+        (line, runs)
+        for line in range(function.start_line, function.end_line + 1)
+        for runs, paths in record.paths.get(line, {}).values()
+        if paths == 1
+    ]
+    covered, total = _sum(record.branches, function.start_line, function.end_line)
+    covered, total = covered - sum(runs > 0 for _line, runs in singles), total - len(singles)
+    if _tells_plain_ifs(record, function, Counter(line for line, _runs in singles)):
+        for line, entered in singles:
+            if line in function.plain_ifs:
+                covered += (entered > 0) + (record.hits.get(line, 0) > entered)
+                total += 2
+    return covered, total
+
+
+def _unlisted_ran(record: Lines, function: Function) -> bool:
+    """Whether V8 saw something run on the function's lines, in a record that may leave functions out.
+
+    A record converted from V8's counts lists only the functions with a name,
+    but holds a path for each one that ran, and one for the file itself. Node's
+    own runner lists every function, and is told by its order: branches, then lines.
+    """
+
+    if not (record.branches_last and _measured_by_v8(record)):
+        return False
+    span = range(function.start_line, function.end_line + 1)
+    ran = [line for line in span for runs, _paths in record.paths.get(line, {}).values() if runs]
+    return len(ran) > (function.file_start in ran)
+
+
+def _paths_and_calls_percent(reports: Reports, function: Function) -> float | None:
+    """0% when the report lists functions on its lines and none ran there, else the share of its paths, or of its lines.
+
+    A function with nothing recorded but its own call is empty, and ran.
+    """
+
+    record = reports.record(function.path)
+    if record is None:
+        return None
+    span = range(function.start_line, function.end_line + 1)
+    calls = [count for line, count in record.calls if line in span]
+    if calls and not any(calls) and not _unlisted_ran(record, function):
+        return 0.0
+    if len(calls) == 1 and not any(line in record or line in record.branches for line in span):
+        return 100.0
+    covered, total = _paths(record, function)
+    return _percent(covered, total) if total else _percent(*_sum(record, function.start_line, function.end_line))
 
 
 BY_FILE_LINES = Lookup(
@@ -296,8 +371,8 @@ BY_FILE_LINES = Lookup(
     percent=_lines_percent,
     may_hold=lambda reports, path: reports.record(path) is not None,
 )
-# For a language whose LCOV writers record a default value, or every branch, with one path only.
-BY_FILE_LINES_WITHOUT_SINGLE_PATHS = replace(BY_FILE_LINES, percent=partial(_lines_percent, single_paths=False))
+# For a language whose LCOV writers may give a branch one path only, and list each function's calls.
+BY_FILE_PATHS_AND_CALLS = replace(BY_FILE_LINES, percent=_paths_and_calls_percent)
 
 
 _DOCTYPE = re.compile(r"<!DOCTYPE[^>]*>", re.IGNORECASE)
@@ -324,31 +399,65 @@ def read_jacoco(text: str) -> Reports:
 
 
 _DA = re.compile(r"DA:(\d+),(\d+)")
+_LF = re.compile(r"LF:(\d+)")
+_FN = re.compile(r"FN:(\d+),(.*)")
+_FNDA = re.compile(r"FNDA:(\d+),(.*)")
 _BRDA = re.compile(r"BRDA:(\d+),([^,]*),([^,]*),(-|\d+)")
+# V8's own functions, which set the fields of a class and run its static blocks, listed on the line of the first.
+_INITIALIZERS = {"<instance_members_initializer>", "<static_initializer>"}
 
 
-def _taken(hits: str) -> bool:
-    return hits.isdigit() and int(hits) > 0
+def _calls(listed: list[tuple[int, str]], counts: list[tuple[int, str]]) -> list[tuple[int, int]]:
+    """The first line and the calls of each function a record lists.
+
+    Names repeat in a file, so the lines and the counts are paired by order,
+    and give nothing when their names do not line up. One of V8's
+    initializers is left out when it ran, as that is no call of the field on its
+    line. When it never ran it is kept: V8 lists none of the fields' functions
+    then, and it alone tells that the first was never called.
+    """
+
+    if [name for _line, name in listed] != [name for _count, name in counts]:
+        return []
+    return [
+        (line, count)
+        for (line, name), (count, _same) in zip(listed, counts)
+        if not (count and name in _INITIALIZERS)
+    ]
 
 
 def read_lcov(text: str) -> dict[str, Lines]:
-    """Each `SF:` record's lines and branches, keyed by the path it names; a record lacking `end_of_record` is kept."""
+    """Each `SF:` record's lines, branches and calls, keyed by the path it names; a record lacking `end_of_record` is kept."""
 
     found: dict[str, Lines] = {}
     current: Lines | None = None
+    named: dict[str, tuple[list[tuple[int, str]], list[tuple[int, str]]]] = {}
     for raw in text.splitlines():
         line = raw.strip()
         if line.startswith("SF:"):
             current = found[line[3:]] = Lines()
+            listed, counts = named[line[3:]] = ([], [])
         elif line == "end_of_record":
             current = None
         elif current is not None and (hit := _DA.match(line)):
+            current.hits[int(hit[1])] = int(hit[2])
             current[int(hit[1])] = (1 if int(hit[2]) > 0 else 0, 1)
         elif current is not None and (branch := _BRDA.match(line)):
-            number, taken = int(branch[1]), _taken(branch[4])
-            for counts, key in ((current.branches, number), (current.paths.setdefault(number, {}), branch[2])):
-                covered, total = counts.get(key, (0, 0))
-                counts[key] = (covered + taken, total + 1)
+            current.branches_last = bool(current)
+            number, runs = int(branch[1]), 0 if branch[4] == "-" else int(branch[4])
+            covered, total = current.branches.get(number, (0, 0))
+            current.branches[number] = (covered + (runs > 0), total + 1)
+            paths = current.paths.setdefault(number, {})
+            ran, count = paths.get(branch[2], (0, 0))
+            paths[branch[2]] = (ran + runs, count + 1)
+        elif current is not None and (size := _LF.match(line)):
+            current.size = int(size[1])
+        elif current is not None and (function := _FN.match(line)):
+            listed.append((int(function[1]), function[2]))
+        elif current is not None and (called := _FNDA.match(line)):
+            counts.append((int(called[1]), called[2]))
+    for path, (listed, counts) in named.items():
+        found[path].calls = _calls(listed, counts)
     return found
 
 

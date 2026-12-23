@@ -23,7 +23,7 @@ field in both, so it counts in the field.
 import re
 from pathlib import PurePosixPath
 
-from dreck.coverage import BY_FILE_LINES_WITHOUT_SINGLE_PATHS
+from dreck.coverage import BY_FILE_PATHS_AND_CALLS
 from dreck.model import Function
 from dreck.spec import LanguageSpec
 from dreck.treesitter import complexity, end_line, node_text, nodes_of_type, parse, start_line
@@ -56,6 +56,11 @@ _FUNCTION_VALUES = {"arrow_function", "function_expression", "generator_function
 _FUNCTIONS = _DECLARATIONS | _FUNCTION_VALUES | {"method_definition"}
 _FIELDS = {"public_field_definition", "field_definition"}
 _NAMESPACES = {"internal_module", "module"}
+# A parameter's default value is its `value` in TypeScript; anywhere else, and in JavaScript, it is a pattern.
+_PARAMETERS = {"required_parameter", "optional_parameter"}
+_DEFAULTS = {"assignment_pattern", "object_assignment_pattern"}
+# As Istanbul reads it: `/* istanbul ignore else */`, a reason allowed after it.
+_HINT = re.compile(r"/[/*]\s*istanbul\s+ignore\s+(?:if|else|next)(?!\w)")
 
 
 def _is_decision(node) -> bool:
@@ -112,6 +117,40 @@ def _name(node):
     return node.child_by_field_name("name") or node.child_by_field_name("property")
 
 
+def _has_hint(data: bytes, node) -> bool:
+    """Whether a comment right before `node` tells Istanbul to leave out one side of it, or all of it."""
+
+    before = node.prev_sibling
+    while before is not None and before.type == "comment":
+        if _HINT.match(node_text(data, before)):
+            return True
+        before = before.prev_sibling
+    return False
+
+
+def _plain_ifs(data: bytes, node) -> tuple[int, ...]:
+    """The line of each `if` without an `else`, an `else if` included, but for one with an Istanbul hint."""
+
+    ifs = (found for found in nodes_of_type(node, "if_statement") if found.child_by_field_name("alternative") is None)
+    return tuple(start_line(found) for found in ifs if not _has_hint(data, found))
+
+
+def _has_single_path(data: bytes, node) -> bool:
+    """Whether Istanbul gives `node` one path in any report: a default value, a `switch` of one label, a hinted `if`."""
+
+    if node.type in _PARAMETERS:
+        return node.child_by_field_name("value") is not None
+    if node.type == "switch_statement":
+        labels = node.child_by_field_name("body").children
+        return sum(label.type in {"switch_case", "switch_default"} for label in labels) == 1
+    return node.type in _DEFAULTS or _has_hint(data, node)
+
+
+def _single_paths(data: bytes, node) -> tuple[int, ...]:
+    found = nodes_of_type(node, *_DEFAULTS, *_PARAMETERS, "switch_statement", "if_statement")
+    return tuple(start_line(each) for each in found if _has_single_path(data, each))
+
+
 def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     data, tree = parse(source, _GRAMMARS[PurePosixPath(path).suffix])
     found: list[Function] = []
@@ -126,6 +165,10 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
                     start_line=start_line(node),
                     end_line=end_line(node),
                     path=path,
+                    plain_ifs=_plain_ifs(data, node),
+                    single_paths=_single_paths(data, node),
+                    # v8-to-istanbul skips an empty first line, and no other.
+                    file_start=2 if source.startswith("\n") else 1,
                 )
             )
             continue
@@ -159,9 +202,9 @@ SPEC = LanguageSpec(
     skips=_skips,
     functions=_functions,
     reports="an LCOV report (lcov.info)",
-    # Istanbul gives a default value one path, untaken when every call passes the argument;
-    # Node's test runner gives every branch one.
-    lookup=BY_FILE_LINES_WITHOUT_SINGLE_PATHS,
+    # Istanbul gives a default value one path, untaken when every call passes the argument, and,
+    # mapped back by Karma, an `if` without an `else` one; Node's test runner gives every branch one.
+    lookup=BY_FILE_PATHS_AND_CALLS,
     # The other skipped folders are left out: another language may keep code under those names.
     prunes=_DEPENDENCIES,
 )
