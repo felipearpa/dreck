@@ -129,6 +129,33 @@ def test_given_a_jest_report_when_running_in_the_package_or_its_src_then_each_re
     assert "matches none of the files" not in captured.err
 
 
+def test_given_a_karma_report_when_running_in_the_app_then_each_record_reaches_its_file_and_its_fields(
+    tmp_path, capsys, monkeypatch
+):
+    component = "export class ListComponent {\n  readonly total = computed(() => {\n    return this.items().length;\n  });\n}\n"
+    write(tmp_path, "src/app/orders/list.component.ts", component)
+    write(tmp_path, "src/app/users/list.component.ts", component)
+    # karma-coverage names a file relative to the folder `ng test` ran in, not to `src` or the report's folder.
+    write(
+        tmp_path,
+        "coverage/app/lcov.info",
+        "TN:\nSF:src/app/orders/list.component.ts\nFN:2,(anonymous_1)\nFNF:1\nFNH:1\nFNDA:4,(anonymous_1)\n"
+        "DA:2,3\nDA:3,4\nLF:2\nLH:2\nBRF:0\nBRH:0\nend_of_record\n"
+        "TN:\nSF:src/app/users/list.component.ts\nFN:2,(anonymous_1)\nFNF:1\nFNH:0\nFNDA:0,(anonymous_1)\n"
+        "DA:2,0\nDA:3,0\nLF:2\nLH:0\nBRF:0\nBRH:0\nend_of_record\n",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    assert run(["--coverage-report", "coverage/app/lcov.info"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == [
+        "crap 2.0  cc 1  cov 0.0%  src/app/users/list.component.ts:2-4  total",
+        "crap 1.0  cc 1  cov 100.0%  src/app/orders/list.component.ts:2-4  total",
+    ]
+    assert "matches none of the files" not in captured.err
+
+
 # As Jest reports a function on lines 3-5: a default value is a branch with one path, an `if` one with two.
 RAN = "DA:3,1\nDA:4,1\nDA:5,1\n"
 UNUSED_DEFAULT = "BRDA:3,0,0,0\n"
