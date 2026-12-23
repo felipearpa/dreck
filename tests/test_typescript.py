@@ -119,10 +119,122 @@ const { sixth, seventh } = () => 1;
 
 
 @BOTH
+def test_given_top_level_constants_when_their_value_contains_a_function_then_each_is_read_with_all_it_holds(path):
+    source = """
+export const Card = memo((props) => (props.ok ? 1 : 0));
+export const routes = [{ path: "", canActivate: [() => a && b, () => c ?? d] }];
+const node = create({
+  render({ ok }) { return ok ? 1 : 0; },
+  parse() { return ok || 1; },
+});
+let table = { get size() { return 1 } }, limit = ready ? 1 : 2;
+var wrapped = (function () {});
+const { left, right } = pair(() => 1);
+const [head] = [() => 1];
+"""
+    assert scored(source, path) == [("Card", 2), ("routes", 3), ("node", 3), ("table", 1), ("wrapped", 1)]
+
+
+@BOTH
+def test_given_class_fields_when_their_value_contains_a_function_then_each_is_read_with_all_it_holds(path):
+    source = """
+class Box {
+  total = computed(() => (this.ready ? 1 : 0));
+  data = resource({ loader: () => a ?? b, stream() { return a || b; } });
+  handler = (e) => { if (e) return 1; };
+  static #hidden = function () {};
+  size = ready ? 1 : 2;
+  empty;
+  open() {}
+}
+"""
+    assert scored(source, path) == [("total", 2), ("data", 3), ("handler", 2), ("#hidden", 1), ("open", 1)]
+
+
+@BOTH
+def test_given_a_decorated_field_when_reading_then_only_its_value_decides_and_its_decorator_counts(path):
+    source = """
+class Box {
+  @Input({ transform: (v) => v ?? 0 }) value = 0;
+  @Input({ transform: (v) => v ?? 0 }) bare;
+  @Input({ alias: a ? "b" : "c" })
+  change = (v) => v ?? 0;
+}
+"""
+    found = [(fn.name, fn.complexity, fn.start_line, fn.end_line) for fn in functions(SPEC, source, path)]
+    assert found == [("change", 3, 5, 6)]
+
+
+def test_given_a_field_with_a_function_only_in_its_type_when_reading_then_it_is_not_read():
+    source = """
+abstract class Box {
+  close: () => void;
+  open: () => void = null;
+  move = null as unknown as () => void;
+  form = group<{ send(): void }>(1);
+  abstract hide: () => void;
+}
+"""
+    assert names_of(source) == []
+
+
+@BOTH
+def test_given_a_class_expression_when_it_is_the_value_then_it_is_read_as_a_class(path):
+    source = """
+const Named = class {
+  close() { return [1].map((n) => n); }
+  total = computed(() => 1);
+};
+class Box {
+  static Inner = class {
+    open() { return () => 1; }
+  };
+}
+"""
+    assert names_of(source, path) == ["close", "total", "open"]
+
+
+CLASS = """class {
+  walk() { return xs.map((n) => (n ? 1 : 0)); }
+  total = computed(() => a ?? b);
+  run() { return a && 1; }
+}"""
+
+
+@pytest.mark.parametrize("binding", ["const Held = {};", "class Box {{ held = {}; }}"])
+@pytest.mark.parametrize(
+    ("value", "path"),
+    [
+        *((value, path) for value in ("mixin({})", "({})", "new ({})()", "[{{ kept: {} }}]") for path in (TS, JS)),
+        *((value, TS) for value in ("{} as Kind", "{} satisfies Kind", "<Kind>{}", "({})!")),
+    ],
+)
+def test_given_a_class_deeper_in_a_value_when_reading_then_its_methods_and_fields_are_read(binding, value, path):
+    source = binding.format(value.format(CLASS))
+    assert SPEC.functions(source, path)[1] is False
+    assert scored(source, path) == [("walk", 2), ("total", 2), ("run", 2)]
+
+
+@BOTH
+@pytest.mark.parametrize("binding", ["const held = {};", "class Box {{ held = {}; }}"])
+@pytest.mark.parametrize("value", ["mixin(() => 1, {})", "mixin({}, () => 1)", "[{}, {{ pick() {{}} }}]"])
+def test_given_a_function_beside_a_class_in_a_value_when_reading_then_all_is_one_function(binding, value, path):
+    assert scored(binding.format(value.format(CLASS)), path) == [("held", 4)]
+
+
+@BOTH
+@pytest.mark.parametrize("value", ["class extends mix(() => 1) {}", "(class extends mix(() => 1) {})"])
+def test_given_a_class_expression_with_a_function_in_its_heritage_when_reading_then_it_is_read_as_a_class(value, path):
+    source = f"const Kept = {value.replace('{}', '{ walk() {} run() {} }')};"
+    assert names_of(source, path) == ["walk", "run"]
+
+
+@BOTH
 def test_given_a_constant_in_a_top_level_block_when_reading_then_it_is_not_read(path):
     source = """
 if (ready) {
   const local = () => 1;
+  const held = memo(() => 1);
   function hoisted() {}
 }
 class Box {
@@ -152,6 +264,7 @@ function outer(a) {
   const local = () => a || 1;
   const table = { pick(n) { if (n) return 1; } };
   class Local {
+    field = memo(() => 1);
     run() { return a && 1; }
   }
   return kept;

@@ -6,14 +6,18 @@ Decision points are `if`, `for` (also `for ... in` and `for ... of`), `while`,
 too), and each `&&`, `||`, `??`, and optional chaining `?.`. The assignment
 forms `&&=`, `||=`, and `??=` add nothing.
 
-Functions are `function` declarations, methods of a class, and constants or
-variables at the top of the file, or of a namespace, whose value is a function.
-Everything inside a function, bound to a name or not, stays part of it.
+Functions are `function` declarations, methods of a class, and fields of a
+class and constants or variables at the top of the file, or of a namespace,
+whose value contains a function at any depth, outside any class in the value.
+The methods and fields of such a class are functions themselves, unless the
+value also contains a function outside it. Everything inside a function, bound
+to a name or not, stays part of it.
 
 Node names are those of the tree-sitter-typescript and tree-sitter-javascript
 grammars shipped in tree-sitter-language-pack 1.25.2. A decorator above a
 method lies outside the method in TypeScript and inside it in JavaScript, where
-its lines and decisions count in the method.
+its lines and decisions count in the method. One above a field lies inside the
+field in both, so it counts in the field.
 """
 
 import re
@@ -22,7 +26,7 @@ from pathlib import PurePosixPath
 from dreck.coverage import BY_FILE_LINES_WITHOUT_SINGLE_PATHS
 from dreck.model import Function
 from dreck.spec import LanguageSpec
-from dreck.treesitter import complexity, end_line, node_text, parse, start_line
+from dreck.treesitter import complexity, end_line, node_text, nodes_of_type, parse, start_line
 
 _GRAMMARS = {
     ".ts": "typescript",
@@ -50,6 +54,7 @@ _OPERATORS = {"&&", "||", "??"}
 _DECLARATIONS = {"function_declaration", "generator_function_declaration"}
 _FUNCTION_VALUES = {"arrow_function", "function_expression", "generator_function"}
 _FUNCTIONS = _DECLARATIONS | _FUNCTION_VALUES | {"method_definition"}
+_FIELDS = {"public_field_definition", "field_definition"}
 _NAMESPACES = {"internal_module", "module"}
 
 
@@ -73,13 +78,22 @@ def _is_top_level(declaration) -> bool:
     return holder.parent is None or holder.parent.type in _NAMESPACES
 
 
+def _holds_function(binding) -> bool:
+    """Whether the value of a constant or field contains a function outside any class.
+
+    A class in the value keeps its methods and fields as functions of their own,
+    so a callback added to one method does not fold the others into the constant.
+    """
+
+    value = binding.child_by_field_name("value")
+    return value is not None and any(nodes_of_type(value, "method_definition", *_FUNCTION_VALUES, outside={"class"}))
+
+
 def _is_function_constant(declarator) -> bool:
-    value = declarator.child_by_field_name("value")
     return (
-        value is not None
-        and value.type in _FUNCTION_VALUES
-        and declarator.child_by_field_name("name").type == "identifier"
+        declarator.child_by_field_name("name").type == "identifier"
         and _is_top_level(declarator.parent)
+        and _holds_function(declarator)
     )
 
 
@@ -88,7 +102,14 @@ def _is_function(node) -> bool:
         return node.parent.type == "class_body"
     if node.type == "variable_declarator":
         return _is_function_constant(node)
+    if node.type in _FIELDS:
+        return _holds_function(node)
     return node.type in _DECLARATIONS
+
+
+def _name(node):
+    # A field's name is its `property` in JavaScript.
+    return node.child_by_field_name("name") or node.child_by_field_name("property")
 
 
 def _functions(source: str, path: str) -> tuple[list[Function], bool]:
@@ -100,7 +121,7 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
         if _is_function(node):
             found.append(
                 Function(
-                    name=node_text(data, node.child_by_field_name("name")),
+                    name=node_text(data, _name(node)),
                     complexity=complexity(node, _is_decision),
                     start_line=start_line(node),
                     end_line=end_line(node),
