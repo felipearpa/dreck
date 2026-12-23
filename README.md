@@ -1,6 +1,6 @@
 # dreck
 
-dreck scores the functions of a project with the CRAP metric and prints them worst first, each with its location, so the function behind a high score can be opened without searching for it. It reads F# (`.fs`, `.fsx`), Kotlin (`.kt`) and Swift (`.swift`); `dreck --help` lists the languages it knows.
+dreck scores the functions of a project with the CRAP metric and prints them worst first, each with its location, so the function behind a high score can be opened without searching for it. It reads F# (`.fs`, `.fsx`), JavaScript and TypeScript (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Kotlin (`.kt`) and Swift (`.swift`); `dreck --help` lists the languages it knows.
 
 CRAP is `CC² × (1 − coverage)³ + CC`, where `CC` is the function's cyclomatic complexity (the number of paths through it) and `coverage` the share of it its tests run. A high score means complex and under-tested. Coverage comes from reports your own test run wrote, passed with `--coverage-report`; without one, dreck prints each function's complexity, with `-` for coverage and CRAP.
 
@@ -22,7 +22,7 @@ To work on dreck itself, from a clone:
 uv sync
 ```
 
-Either way, the first run in each language downloads that language's parser, so it needs network.
+Either way, the first run in each language downloads that language's parser, so it needs network. JavaScript, TypeScript and `.tsx` files each have a parser of their own.
 
 ## Usage
 
@@ -60,10 +60,29 @@ uv run dreck tests Orders                      # score tests, only paths contain
 uv run dreck tests/fixtures/kotlin --coverage-report tests/fixtures/kotlin/kover.xml
 uv run dreck tests/fixtures/swift --coverage-report tests/fixtures/swift/lcov.info
 uv run dreck tests/fixtures/fsharp --coverage-report tests/fixtures/fsharp/coverage.cobertura.xml
+uv run dreck tests/fixtures/typescript --coverage-report tests/fixtures/typescript/lcov.info
 uv run dreck --changed                         # score the files changed since the last commit
 uv run dreck --changed-functions               # score the functions changed since the last commit
 uv run dreck --changed-functions tests/fixtures/kotlin --coverage-report tests/fixtures/kotlin/kover.xml
 uv run dreck --help
+```
+
+`uv run dreck tests Orders` prints the functions of every language together:
+
+```
+crap -  cc 4  cov -  tests/fixtures/fsharp/Orders.fs:7-11  label
+crap -  cc 4  cov -  tests/fixtures/kotlin/Orders.kt:10-14  label
+crap -  cc 4  cov -  tests/fixtures/swift/Orders.swift:10-16  label
+crap -  cc 4  cov -  tests/fixtures/typescript/Orders.ts:10-16  label
+crap -  cc 3  cov -  tests/fixtures/kotlin/Orders.kt:4-8  total
+crap -  cc 3  cov -  tests/fixtures/swift/Orders.swift:4-8  total
+crap -  cc 3  cov -  tests/fixtures/typescript/Orders.ts:4-8  total
+crap -  cc 2  cov -  tests/fixtures/fsharp/Orders.fs:3-5  total
+crap -  cc 1  cov -  tests/fixtures/fsharp/Orders.fs:13-13  describe
+crap -  cc 1  cov -  tests/fixtures/kotlin/Orders.kt:17-19  describe
+crap -  cc 1  cov -  tests/fixtures/swift/Orders.swift:19-21  describe
+crap -  cc 1  cov -  tests/fixtures/typescript/Orders.ts:2-2  constructor
+crap -  cc 1  cov -  tests/fixtures/typescript/Orders.ts:19-19  describe
 ```
 
 Options:
@@ -93,6 +112,15 @@ Options:
   crap 2.0  cc 1  cov 0.0%  tests/fixtures/fsharp/Orders.fs:13-13  describe
   ```
 
+  and `uv run dreck tests/fixtures/typescript --coverage-report tests/fixtures/typescript/lcov.info` prints:
+
+  ```
+  crap 8.7  cc 4  cov 33.3%  tests/fixtures/typescript/Orders.ts:10-16  label
+  crap 3.1  cc 3  cov 75.0%  tests/fixtures/typescript/Orders.ts:4-8  total
+  crap 2.0  cc 1  cov 0.0%  tests/fixtures/typescript/Orders.ts:19-19  describe
+  crap 1.0  cc 1  cov 100.0%  tests/fixtures/typescript/Orders.ts:2-2  constructor
+  ```
+
 - `--changed`: score only the files git reports as added, modified or untracked, among the files the paths, fragments and skips select. A deleted file is left out, and a renamed one is its new name.
 - `--changed-functions`: score only the functions holding a line changed since the last commit (`git diff HEAD`, staged or not), and every function of an untracked file, among the files the paths, fragments and skips select. A deletion counts as a change to the line above it. Before the repository's first commit, every function of a changed file is scored. It implies `--changed`.
 
@@ -112,6 +140,7 @@ dreck starts no test run and finds no report on its own: it reads the reports pa
 | Language | Report to pass | How a function is found in it |
 |---|---|---|
 | F# | the Cobertura reports `dotnet test --collect:"Code Coverage;Format=cobertura"` writes, one per test project (a folder holding them all can be passed) | by its file and line range: the share of the conditions on its lines that ran when the report gives `condition-coverage` there, otherwise the share of its lines that ran. A file the reports list with no line in the function's range scores 0%. |
+| JavaScript and TypeScript | an LCOV report (`lcov.info`) | by its file and line range: the share of the branches on its lines that ran when the report has branch records there, otherwise the share of its lines that ran. A file the report lists with no line in the function's range scores 0%. |
 | Kotlin | Kover's XML report (`build/reports/kover/report.xml`), or a JaCoCo XML report | by its JVM class (`pkg.Outer$Inner`, or `pkg.FileKt` and `@file:JvmName` for a top-level function) and its name; the instructions of every method the function compiles into add up: its own, a value-class mangling (`name-<hash>`) and its lambdas, default-argument bridges and `internal` suffixes (`name$…`). Kover writes no line numbers, so overloads share one percentage. |
 | Swift | Xcode derived data: the folder `xcodebuild test -enableCodeCoverage YES -derivedDataPath <folder>` leaves, or the folder right above it; or the export `swift test --enable-code-coverage` writes (`swift test --show-codecov-path` names it); or an LCOV file | by its file and line range: the share of the branches on its lines that ran when the report has LCOV branch records there, otherwise the share of its executable lines that ran. A file the reports list with no executable line in the function's range scores 0%. |
 
@@ -145,11 +174,13 @@ Folders `.git`, `.hg`, `.svn`, `.idea` and `.vscode` are never scanned.
 
 For F#, `.fs` and `.fsx` files are read (not `.fsi` signatures), and these are skipped at any depth below the scanned folder: .NET build output in `bin` and `obj` folders; test code in folders named `test` or `tests`, or whose name ends in `.Test` or `.Tests` (`Demo.Tests/`). A file or folder named as an argument is scored even so: `dreck Demo/test` scores test code. The scanned folder's own name never causes a skip, so a project checked out in a folder called `test` or `bin` is scanned.
 
+For JavaScript and TypeScript, these are skipped at any depth below the scanned folder: dependencies and tool output in `node_modules`, `dist`, `coverage`, `.angular`, `build`, `out` and `vendor` folders; test code in folders named `test`, `tests`, `__tests__` or `__mocks__`; test files, whose name ends in `.spec` or `.test` before the extension (`orders.spec.ts`); and declaration files (`.d.ts`, `.d.mts`, `.d.cts`), which hold no code. A folder named as an argument is scored even so: `dreck api/test` scores test code; inside it, test files and declaration files are still skipped unless they are named themselves. The scanned folder's own name never causes a skip. A Node package's scripts in a `bin` folder are not scanned either, as the last paragraph of this section says; name the folder to score them.
+
 For Swift, these are skipped at any depth below the scanned folder: tool output and checkouts in `.build`, `DerivedData`, `Pods` and `Carthage` folders; any folder or file whose name ends in `Tests` or `Tests.swift` (`Tests/`, `AppTests/`, `AppUITests/`, `BoardTests.swift`); and the package manifest, `Package.swift`. A file or folder named as an argument is scored even so: `dreck AppTests` scores test code, and a named `Package.swift` is scored. The scanned folder's own name never causes a skip.
 
 For Kotlin, only `.kt` files are read (not `.kts` scripts), and these are skipped: `build` folders above `src/` (a package folder called `build` inside `src/` is scored); `.gradle` folders at any depth below the scanned folder; any source set under `src/` whose name contains "test" (`test`, `androidTest`, `commonTest`, `testFixtures`); files ending in `Test.kt`, `Tests.kt` or `Spec.kt`. Scoring `src` still skips its test source sets, but a test file or test folder named as an argument (`src/test`) is scored; inside a named folder, files ending in `Test.kt`, `Tests.kt` or `Spec.kt` are still skipped unless they are named themselves. The scanned folder's own name never causes a skip: a project checked out in a folder called `build` is scanned. Run dreck from the module or project root, not from inside a source set: scanning `src/main` directly, a package folder called `build` is taken for build output and skipped.
 
-A folder below the scanned folder that holds no project source of any language is never entered, whichever language names it: `.build`, `DerivedData`, `Pods` and `Carthage` (Swift), `.gradle` (Kotlin), `bin` and `obj` (F#). This holds for every language's files: a Kotlin or F# file inside a SwiftPM checkout in `.build` is not scored, and a source folder of any language that has one of these names, such as a package folder called `bin` or `obj`, is left out with everything in it. Any other folder is left out of the walk only when every language skips it; a file inside it is still skipped by its own language's rules.
+A folder below the scanned folder that holds no project source of any language is never entered, whichever language names it: `.build`, `DerivedData`, `Pods` and `Carthage` (Swift), `.gradle` (Kotlin), `bin` and `obj` (F#), `node_modules` and `.angular` (JavaScript and TypeScript). This holds for every language's files: a Kotlin or F# file inside a SwiftPM checkout in `.build` is not scored, and a source folder of any language that has one of these names, such as a package folder called `bin` or `obj`, is left out with everything in it. Any other folder is left out of the walk only when every language skips it; a file inside it is still skipped by its own language's rules.
 
 ### Standard error
 
@@ -175,7 +206,7 @@ These warnings may be printed; the report is printed in full either way:
 - `dreck: <file>: Cobertura report with branch lines that ran and carry no condition-coverage, …`, once per report: the report marks a line as a branch that ran but gives no condition counts, as a solution-wide `dotnet test` leaves when it merges its test projects' reports, so the functions on those lines may score wrongly. Running `dotnet test` with `VSTEST_DISABLE_ARTIFACTS_POSTPROCESSING=1` keeps one report per test project.
 - `dreck: lipo could not read the architecture of <binaries>; llvm-cov gets no -arch.`: derived data is still converted, without naming an architecture.
 - `dreck: --coverage-report <path>: matches none of the files being scored; was it made in another checkout or for another project?`: no report at that path holds one of the functions of the selected files. With `--changed` or `--changed-functions` the question is asked about every selected file, not only the changed ones, so a change to files the report does not hold prints no warning: their functions score 0% when the report holds another file or class of their language.
-- `dreck: Kotlin: coverage and CRAP show -; no coverage report given matches its files. Pass --coverage-report <Kover's XML report>.`, for Swift `… Pass --coverage-report <Xcode derived data or a swift test export>.`, or for F# `… Pass --coverage-report <the Cobertura reports of dotnet test>.`: one hint per language none of whose classes or files is in a given report.
+- `dreck: Kotlin: coverage and CRAP show -; no coverage report given matches its files. Pass --coverage-report <Kover's XML report>.`, for JavaScript and TypeScript `… Pass --coverage-report <an LCOV report (lcov.info)>.`, for Swift `… Pass --coverage-report <Xcode derived data or a swift test export>.`, or for F# `… Pass --coverage-report <the Cobertura reports of dotnet test>.`: one hint per language none of whose classes or files is in a given report.
 
 Each file the grammar cannot fully parse is named in a warning (`dreck: <file> has parse errors; scored as parsed`); the functions it could read are still scored. A source file dreck cannot open, for lack of permission for instance, is named on standard error (`dreck: <file> cannot be read; skipped`) and left out. Each run ends with one summary line, whose count of files scanned leaves out the files that could not be read, and whose count of functions is the lines printed (with `--changed-functions`, the functions holding a changed line):
 
@@ -188,6 +219,14 @@ dreck: 468 files scanned, 1251 functions scored, 0 files with parse errors, 0.40
 A function is a `let` function at module or type level, a member, an active pattern (named by its pattern text, `|Even|Odd|`), a lambda bound to a value (`let handler = fun …` or `= function …`), or a value bound to an object expression, which carries the complexity of its members. A function, lambda or object expression inside another stays part of it. Other values, such as a partial application or a composition, are not scored. `let Some y = opt` and other `let`s whose name starts with a capital letter are read as union-case patterns, not functions.
 
 Its complexity is 1, plus one for each `if`, `elif`, `for` (also `for … ->`), `while`, `when` guard on an arm, `&&` and `||`; one for each arm of a `match`, `match!` or `function` that has two or more, the catch-all `_` included; and one for each handler of `try … with`. A `match` with a single arm, such as `match wrapped with | Wrapper v -> v`, unwraps a value and adds nothing, though a `when` guard on that arm still adds one. Arms on one line count as arms on their own lines do. An `if … else` adds one for the `if` and nothing for the `else`, so a `match` with two arms adds 2 where the same choice written as `if … else` adds 1. `let!` and combinators such as `Option.map` add nothing.
+
+## What JavaScript and TypeScript count
+
+A function is a `function` declaration with a name, generators included; a method with a body in a class, also a constructor, a getter, a setter or a static method; or a `const`, `let` or `var` at the top of the file or of a `namespace` whose value is a function (`const double = (n) => n * 2`), named after it. A method's name is printed without its class, and a constructor prints as `constructor`. Everything inside a function stays part of it: a callback, a nested function, a method of an object literal, a class. In JavaScript a decorator above a method is part of the method, so its lines and decisions, those of a function passed to it included, count in the method; in TypeScript they do not.
+
+Not scored are overload signatures, abstract methods and interface members, which have no body; class fields; other constants; a constant inside a block such as an `if` at the top of the file; and a function bound to no name of its own: one passed to a decorator or to a call at the top of the file (an Express route's handler), an anonymous `export default function () { … }`, or one assigned to `module.exports` or `exports.x`.
+
+Its complexity is 1, plus one for each `if`, `for`, `for … in`, `for … of`, `while`, `do … while`, `catch`, ternary `? :`, `&&`, `||`, `??` and optional chaining `?.` (`a?.b`, `a?.[0]`, `a?.()`), also inside JSX; and one for each `case` label of a `switch`, `default` included (`case 1: case 2:` counts twice). `&&=`, `||=`, `??=` and conditional types (`T extends U ? A : B`) add nothing. An `if … else` adds one for the `if` and nothing for the `else`, so a `switch` with one case and a `default` adds 2 where the same choice written as `if … else` adds 1.
 
 ## What Kotlin counts
 
@@ -217,4 +256,4 @@ The engine, `src/dreck/*.py`, names no language: `tests/test_engine.py` fails wh
 
 ## Credits
 
-dreck is cut from [crapper](https://github.com/felipearpa/crapper), a fork of [unclebob/crapper](https://github.com/unclebob/crapper) by Robert C. Martin, released under the 0BSD licence: the CRAP formula, its rounding and the coverage rule (`crap.py`), the report format detection, the Cobertura, JaCoCo, Kover and LCOV readers, the matching of report paths to source files and the lookups by JVM class and by file and line range (`coverage.py`), the conversion of Xcode derived data and the reading of llvm-cov exports (`llvm.py`), the data types (`model.py`), the `complexity` helper (`treesitter.py`) and the F#, Kotlin and Swift readers (`languages/fsharp.py`, `languages/kotlin.py`, `languages/swift.py`) are copied or adapted from it, and the F# skip rules are written from its rules. Its shape comes from [doppel](https://github.com/felipearpa/doppel): the language specs and their discovery (`spec.py`, `discover.py`), the tree-sitter helpers (`treesitter.py`), the reading of files and the printing of paths (`scan.py`, `paths.py`), the command line (`cli.py`), what git reports as changed (`changed.py`) and the Kotlin and Swift skip rules are copied or adapted from it. doppel took its folder walk, tree-sitter helpers, file reading, command line and git code from [dryer](https://github.com/unclebob/dryer) by Robert C. Martin, also under the 0BSD licence, so those files descend from dryer too. Each copied file names the file it came from, and dryer's beside doppel's where doppel took it from dryer.
+dreck is cut from [crapper](https://github.com/felipearpa/crapper), a fork of [unclebob/crapper](https://github.com/unclebob/crapper) by Robert C. Martin, released under the 0BSD licence: the CRAP formula, its rounding and the coverage rule (`crap.py`), the report format detection, the Cobertura, JaCoCo, Kover and LCOV readers, the matching of report paths to source files and the lookups by JVM class and by file and line range (`coverage.py`), the conversion of Xcode derived data and the reading of llvm-cov exports (`llvm.py`), the data types (`model.py`), the `complexity` helper (`treesitter.py`) and the F#, JavaScript and TypeScript, Kotlin and Swift readers (`languages/fsharp.py`, `languages/typescript.py`, `languages/kotlin.py`, `languages/swift.py`) are copied or adapted from it, and the F#, JavaScript and TypeScript skip rules are written from its rules. Its shape comes from [doppel](https://github.com/felipearpa/doppel): the language specs and their discovery (`spec.py`, `discover.py`), the tree-sitter helpers (`treesitter.py`), the reading of files and the printing of paths (`scan.py`, `paths.py`), the command line (`cli.py`), what git reports as changed (`changed.py`) and the Kotlin and Swift skip rules are copied or adapted from it. doppel took its folder walk, tree-sitter helpers, file reading, command line and git code from [dryer](https://github.com/unclebob/dryer) by Robert C. Martin, also under the 0BSD licence, so those files descend from dryer too. Each copied file names the file it came from, and dryer's beside doppel's where doppel took it from dryer.
