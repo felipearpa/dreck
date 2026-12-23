@@ -17,7 +17,7 @@ def scored(source, path=TS):
     return [(fn.name, fn.complexity) for fn in functions(SPEC, source, path)]
 
 
-def entries(source, path=TS):
+def names_of(source, path=TS):
     return [name for name, _complexity in scored(source, path)]
 
 
@@ -26,7 +26,7 @@ def complexity_of(body, path=TS):
     return complexity
 
 
-def test_given_a_function_a_method_and_an_arrow_when_reading_then_each_is_an_entry_with_its_decisions():
+def test_given_a_function_a_method_and_an_arrow_when_reading_then_each_is_a_function_with_its_decisions():
     source = """
 export function choose(x: number): number {
   if (x > 0 && x < 10) return 1;
@@ -61,7 +61,7 @@ function outer() {
 
 
 @BOTH
-def test_given_class_members_when_reading_then_each_method_with_a_body_is_an_entry(path):
+def test_given_class_members_when_reading_then_each_method_with_a_body_is_a_function(path):
     source = """
 export class Box {
   constructor() {}
@@ -80,12 +80,12 @@ export default class {
   open() {}
 }
 """
-    assert entries(source, path) == [
+    assert names_of(source, path) == [
         "constructor", "size", "size", "make", "each", "#hidden", "close", "open",
     ]  # fmt: skip
 
 
-def test_given_functions_and_methods_without_a_body_when_reading_then_none_is_an_entry():
+def test_given_functions_and_methods_without_a_body_when_reading_then_none_is_read():
     source = """
 function pick(a: number): void;
 function pick(a: string): void;
@@ -107,7 +107,7 @@ abstract class Shape {
 
 
 @BOTH
-def test_given_top_level_constants_when_reading_then_those_that_are_a_function_are_entries(path):
+def test_given_top_level_constants_when_reading_then_those_that_are_a_function_are_read(path):
     source = """
 const first = () => 1, second = function () {}, size = 3;
 let third = async (n) => n;
@@ -115,11 +115,11 @@ export var fourth = function* () {};
 function* fifth() {}
 const { sixth, seventh } = () => 1;
 """
-    assert entries(source, path) == ["first", "second", "third", "fourth", "fifth"]
+    assert names_of(source, path) == ["first", "second", "third", "fourth", "fifth"]
 
 
 @BOTH
-def test_given_a_constant_in_a_top_level_block_when_reading_then_it_is_not_an_entry(path):
+def test_given_a_constant_in_a_top_level_block_when_reading_then_it_is_not_read(path):
     source = """
 if (ready) {
   const local = () => 1;
@@ -131,17 +131,17 @@ class Box {
   }
 }
 """
-    assert entries(source, path) == ["hoisted"]
+    assert names_of(source, path) == ["hoisted"]
 
 
-def test_given_a_namespace_when_reading_then_its_functions_and_constants_are_entries():
+def test_given_a_namespace_when_reading_then_its_functions_and_constants_are_read():
     source = """
 namespace Demo {
   export function open() {}
   export const close = () => 1;
 }
 """
-    assert entries(source) == ["open", "close"]
+    assert names_of(source) == ["open", "close"]
 
 
 @BOTH
@@ -161,7 +161,7 @@ function outer(a) {
 
 
 @BOTH
-def test_given_express_handlers_when_reading_then_they_stay_in_their_holder_or_are_unscored(path):
+def test_given_express_handlers_when_reading_then_they_stay_in_their_holder_or_are_not_read(path):
     source = """
 export function mount(app) {
   const extra = [1].map((n) => (n ? 1 : 0));
@@ -180,7 +180,7 @@ app.get("/health", async (req, res) => res.send(req.query.ok ?? "no"));
 
 
 @BOTH
-def test_given_functions_bound_to_no_name_when_reading_then_what_they_hold_is_not_an_entry(path):
+def test_given_functions_bound_to_no_name_when_reading_then_what_they_hold_is_not_read(path):
     source = """
 (function () {
   function hidden() {}
@@ -191,7 +191,7 @@ export default function () {}
 module.exports = () => { function hidden() {} };
 exports.table = { pick() { function hidden() {} } };
 """
-    assert entries(source, path) == []
+    assert names_of(source, path) == []
 
 
 def test_given_a_file_the_grammar_cannot_parse_when_reading_then_it_is_scored_as_parsed():
@@ -199,7 +199,7 @@ def test_given_a_file_the_grammar_cannot_parse_when_reading_then_it_is_scored_as
     assert ([fn.name for fn in found], has_error) == (["kept"], True)
 
 
-def test_when_reading_then_entries_carry_their_lines_and_path():
+def test_when_reading_then_functions_carry_their_lines_and_path():
     source = "@Component({})\nclass Box {\n  @Input()\n  open() {\n    return 1;\n  }\n}\n\nconst close = () => {\n};\n"
     found = [(fn.name, fn.start_line, fn.end_line, fn.path) for fn in functions(SPEC, source, TS)]
     assert found == [("open", 4, 6, TS), ("close", 9, 10, TS)]

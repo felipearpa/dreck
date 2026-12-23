@@ -6,9 +6,9 @@ Decision points are `if`, `for` (also `for ... in` and `for ... of`), `while`,
 too), and each `&&`, `||`, `??`, and optional chaining `?.`. The assignment
 forms `&&=`, `||=`, and `??=` add nothing.
 
-Entries are named functions, methods of a class, and constants or variables at
-the top of the file, or of a namespace, whose value is a function. Everything
-inside a function, bound to a name or not, stays part of it.
+Functions are `function` declarations, methods of a class, and constants or
+variables at the top of the file, or of a namespace, whose value is a function.
+Everything inside a function, bound to a name or not, stays part of it.
 
 Node names are those of the tree-sitter-typescript and tree-sitter-javascript
 grammars shipped in tree-sitter-language-pack 1.25.2. A decorator above a
@@ -83,7 +83,7 @@ def _is_function_constant(declarator) -> bool:
     )
 
 
-def _is_entry(node) -> bool:
+def _is_function(node) -> bool:
     if node.type == "method_definition":
         return node.parent.type == "class_body"
     if node.type == "variable_declarator":
@@ -97,7 +97,7 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
-        if _is_entry(node):
+        if _is_function(node):
             found.append(
                 Function(
                     name=node_text(data, node.child_by_field_name("name")),

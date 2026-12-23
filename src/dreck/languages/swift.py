@@ -9,11 +9,11 @@ Decision points are `if`, `guard`, `for`, `while`, `repeat ... while`, each
 One `?` token serves all of those, and `,` also separates parameters and
 patterns, so each is told apart by its parent node.
 
-Entries are functions, initializers (`init`), `deinit`, and `subscript` with a
-body, and properties with a body: computed properties (getter and setter are
-one entry), `willSet`/`didSet` observers, and a property initialised by a
-closure. Functions nested in another entry and closures stay in the enclosing
-entry.
+Functions are `func` declarations, initializers (`init`), `deinit`, and
+`subscript` with a body, and properties with a body: computed properties
+(getter and setter are one function), `willSet`/`didSet` observers, and a
+property initialised by a closure. Functions nested in another function and
+closures stay in the enclosing function.
 
 Node names are those of the alex-pinkus/tree-sitter-swift grammar shipped in
 tree-sitter-language-pack 1.25.2.
@@ -191,7 +191,7 @@ def _property_name(data: bytes, node) -> str | None:
     return node_text(data, ident)
 
 
-def _entry_name(data: bytes, node) -> str | None:
+def _function_name(data: bytes, node) -> str | None:
     kind = node.type
     if kind == "function_declaration":
         ident = child_of_type(node, "simple_identifier")
@@ -215,7 +215,7 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
-        name = _entry_name(data, node)
+        name = _function_name(data, node)
         if name is not None:
             found.append(
                 Function(

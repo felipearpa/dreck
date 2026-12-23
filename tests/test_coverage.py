@@ -94,7 +94,7 @@ def test_given_methods_named_after_a_function_when_scoring_then_their_counts_add
 
 
 def test_given_a_class_absent_from_the_report_when_scoring_then_its_function_scores_zero(board, capsys):
-    # The file's top-level class is in the report, so Kotlin is covered and not unmeasured.
+    # The file's top-level class is in the report, so Kotlin is covered and its functions are scored.
     write(
         board,
         "report.xml",

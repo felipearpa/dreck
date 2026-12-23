@@ -13,7 +13,7 @@ def read(source, path=PATH):
     return functions(SPEC, source, path)
 
 
-def entries(source, path=PATH):
+def names_of(source, path=PATH):
     return [(fn.name, fn.jvm_class) for fn in read(source, path)]
 
 
@@ -57,7 +57,7 @@ object Registry {
     fun lookup() {}
 }
 """
-    assert entries(source) == [
+    assert names_of(source) == [
         ("place", "com.demo.app.BoardKt"),
         ("shout", "com.demo.app.BoardKt"),
         ("open", "com.demo.app.Board"),
@@ -71,16 +71,16 @@ object Registry {
 
 def test_given_a_file_jvm_name_or_lower_case_stem_when_reading_then_they_name_the_top_level_class():
     named = '@file:JvmName("Utilities")\npackage demo\n\nfun run() = 1\n'
-    assert entries(named) == [("run", "demo.Utilities")]
+    assert names_of(named) == [("run", "demo.Utilities")]
     lower = "package demo\n\nfun run() = 1\n"
-    assert entries(lower, "src/main/kotlin/demo/featureFromLayout.kt") == [
+    assert names_of(lower, "src/main/kotlin/demo/featureFromLayout.kt") == [
         ("run", "demo.FeatureFromLayoutKt")
     ]
 
 
 def test_given_no_package_when_reading_then_the_class_is_the_file_stem():
     source = "fun run() = 1\n\nclass Board {\n    fun open() {}\n}\n"
-    assert entries(source, "scripts/tools.kt") == [
+    assert names_of(source, "scripts/tools.kt") == [
         ("run", "ToolsKt"),
         ("open", "Board"),
     ]
@@ -98,7 +98,7 @@ enum class Shape {
     open fun area(): Double = 0.0
 }
 """
-    assert entries(source) == [
+    assert names_of(source) == [
         ("area", "demo.Shape$CIRCLE"),
         ("area", "demo.Shape$SQUARE"),
         ("area", "demo.Shape"),
@@ -135,7 +135,7 @@ interface Drawable {
     fun paint()
 }
 """
-    assert entries(source) == [("render", "demo.Shape")]
+    assert names_of(source) == [("render", "demo.Shape")]
 
 
 def test_when_reading_then_functions_carry_their_lines_and_path():

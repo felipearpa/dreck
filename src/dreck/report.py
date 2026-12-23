@@ -1,17 +1,17 @@
 """The text report: one labelled line per function."""
 
-from dreck.model import Entry
+from dreck.model import Score
 
 
-def _line(entry: Entry) -> str:
-    crap = "-" if entry.crap is None else f"{entry.crap:.1f}"
-    coverage = "-" if entry.coverage is None else f"{entry.coverage:.1f}%"
+def _line(score: Score) -> str:
+    crap = "-" if score.crap is None else f"{score.crap:.1f}"
+    coverage = "-" if score.coverage is None else f"{score.coverage:.1f}%"
     # The name comes last: some languages allow spaces in it.
     return (
-        f"crap {crap}  cc {entry.complexity}  cov {coverage}  "
-        f"{entry.path}:{entry.start_line}-{entry.end_line}  {entry.name}"
+        f"crap {crap}  cc {score.complexity}  cov {coverage}  "
+        f"{score.path}:{score.start_line}-{score.end_line}  {score.name}"
     )
 
 
-def render(entries: list[Entry]) -> str:
-    return "".join(f"{_line(entry)}\n" for entry in entries)
+def render(scores: list[Score]) -> str:
+    return "".join(f"{_line(score)}\n" for score in scores)

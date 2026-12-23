@@ -10,12 +10,12 @@ unwraps a value and adds nothing.
 Combinator calls such as `Option.map` and computation-expression binds such as
 `let!` add nothing.
 
-Entries are module- and type-level `let` functions, members, active patterns
+Functions are module- and type-level `let` functions, members, active patterns
 (named by their pattern text, `|Even|Odd|`), and lambdas bound to a value
 (`let handler = fun ...` or `= function ...`), and values bound to an object
 expression, which carry the complexity of its members. A function, lambda, or
-object expression inside another entry stays in that entry. Other values, such
-as a partial application or a composition, are not entries.
+object expression inside another function stays in that function. Other values,
+such as a partial application or a composition, are not functions.
 
 Node names are those of the F# grammar shipped in tree-sitter-language-pack
 1.25.2.
@@ -158,7 +158,7 @@ def _name_pattern(left):
     return pattern
 
 
-def _is_entry_value(value) -> bool:
+def _holds_function(value) -> bool:
     """A lambda, or an object expression whose members carry the logic."""
 
     if value is None:
@@ -176,7 +176,7 @@ def _value_name(data: bytes, left, body) -> str | None:
     # as a value whose pattern is the name followed by its arguments.
     if pattern.named_child_count > 1:
         return _named_function(data, pattern.named_children[0])
-    if not _is_entry_value(_unwrap(body)):
+    if not _holds_function(_unwrap(body)):
         return None
     return node_text(data, pattern)
 

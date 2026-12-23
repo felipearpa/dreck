@@ -1,8 +1,8 @@
 # dreck
 
-dreck scores the functions of a project with the CRAP metric and prints them worst first, each with its location, so the function behind a high score can be opened without searching for it. It reads F# (`.fs`, `.fsx`), JavaScript and TypeScript (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Kotlin (`.kt`) and Swift (`.swift`); `dreck --help` lists the languages it knows.
+dreck scores the functions of a project with the CRAP metric and prints them worst first, each with its location, so the function behind a high CRAP can be opened without searching for it. It reads F# (`.fs`, `.fsx`), JavaScript and TypeScript (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Kotlin (`.kt`) and Swift (`.swift`); `dreck --help` lists the languages it knows.
 
-CRAP is `CC² × (1 − coverage)³ + CC`, where `CC` is the function's cyclomatic complexity (the number of paths through it) and `coverage` the share of it its tests run. A high score means complex and under-tested. Coverage comes from reports your own test run wrote, passed with `--coverage-report`; without one, dreck prints each function's complexity, with `-` for coverage and CRAP.
+CRAP is `CC² × (1 − coverage)³ + CC`, where `CC` is the function's cyclomatic complexity (the number of paths through it) and `coverage` the share of it its tests run. A high CRAP means complex and under-tested. Coverage comes from reports your own test run wrote, passed with `--coverage-report`; without one, dreck prints each function's complexity, with `-` for coverage and CRAP.
 
 dreck starts no test run and writes no file.
 
@@ -40,13 +40,13 @@ crap -  cc 1  cov -  tests/fixtures/kotlin/Orders.kt:17-19  describe
 
 Each line carries a label beside each number, so a line still reads on its own when the output is cut by `head`, filtered by `grep` or quoted alone:
 
-- `crap`: the CRAP score with one decimal, or `-` when coverage was not measured (see [Coverage reports](#coverage-reports)).
+- `crap`: the CRAP with one decimal, or `-` when the function is unscored: no coverage report covers its language (see [Coverage reports](#coverage-reports)).
 - `cc`: the cyclomatic complexity.
-- `cov`: the coverage with one decimal and `%`, or `-` when not measured.
+- `cov`: the coverage with one decimal and `%`, or `-` when the function is unscored.
 - the location, `file:start-end`: the file relative to the current directory (absolute when it lies outside it), and the function's first and last lines.
 - the name, last because some languages allow spaces in it: the function's own, without its class or package. Two functions can share a name (overloads, or `equals` in two classes), so a function is identified by its location.
 
-Lines with a CRAP score come first, worst first; functions without one follow, most complex first. Equal lines are ordered by path, then by first line. When no file is selected, dreck prints `No source files to analyze.`
+Scored functions come first, worst CRAP first; unscored ones follow, most complex first. Equal lines are ordered by path, then by first line. When no file is selected, dreck prints `No source files to analyze.`
 
 With no argument, the current directory is scored. An argument that names an existing file or folder is scored instead. Any other argument is a fragment: only files whose path, as the report prints it, contains it are scored, so a fragment naming a folder above the current directory matches nothing. A path that does not exist is read as a fragment too: a misspelled path usually matches nothing, and dreck prints `No source files to analyze.` and still exits 0.
 
@@ -126,7 +126,7 @@ Options:
 
   With either option, the reports are asked about every file the paths, fragments and skips select, as in a run without it, and only the changed files' functions are printed. So a function prints the numbers a run without the option gives it: a changed function the reports leave out scores 0% once they hold one of its language's files or classes among the selected files, changed or not, and a report path two selected files could claim is refused as in a full run.
 
-With either option, git is asked where the files are: in each folder named as an argument, or a named file's folder, or the current directory when no path is named. A run inside one folder of a larger repository therefore scores only that folder's changed files: a change elsewhere in the repository is not scored, nor a changed file the skips leave out, such as a test file, unless it is named as an argument. A path in another repository reads that repository's changes. A file that is not changed is read only when needed to tell whether a report covers its language, and its parse errors are not named. On a clean tree nothing is changed: dreck prints `No source files to analyze.` before reading any report and exits 0, even when a `--coverage-report` path does not exist.
+With either option, git is asked where the files are: in each folder named as an argument, or a named file's folder, or the current directory when no path is named. A run inside one folder of a larger repository therefore scores only that folder's changed files: a change elsewhere in the repository is not scored, nor a changed file the skips leave out, such as a test file, unless it is named as an argument. A path in another repository reads that repository's changes. An unchanged file is read only when needed to tell whether a report covers its language, and its parse errors are not named. On a clean tree nothing is changed: dreck prints `No source files to analyze.` before reading any report and exits 0, even when a `--coverage-report` path does not exist.
 
 Exit codes:
 
@@ -158,7 +158,7 @@ A report path is matched to a source file by path, not by name alone: an exact p
 
 Which functions get a number:
 
-- Once a report holds one of a language's classes or files, every function of that language gets coverage and CRAP: a function the reports leave out scores 0%, so it sorts with the other scores instead of sinking among the unmeasured.
+- Once a report holds one of a language's classes or files, every function of that language gets coverage and CRAP: a function the reports leave out scores 0%, so it sorts with the other scores instead of sinking among the unscored.
 - A language none of whose classes or files is in a given report prints `-`, with one hint on standard error naming the reports to pass for it.
 - Without `--coverage-report`, every function prints `-` and no hint is printed: that is the ordinary complexity-only run.
 
@@ -166,7 +166,7 @@ Which functions get a number:
 
 A project whose agents run dreck can paste this paragraph into its `AGENTS.md`:
 
-> dreck prints one line per function, worst first: `crap <score>  cc <complexity>  cov <coverage>  <file>:<start>-<end>  <name>`. `-` for `crap` and `cov` means coverage was not measured for that function; those lines follow the scored ones, most complex first. `cov 0.0%` means the reports cover the function's language but not the function. The file is relative to the folder dreck ran in, not to the repository root. Cite a function by its location, not by its name: two functions can share a name. `No source files to analyze.` means nothing was selected; with `--changed-functions`, that the working tree holds no uncommitted change in the folder. dreck writes no file.
+> dreck prints one line per function, worst first: `crap <crap>  cc <complexity>  cov <coverage>  <file>:<start>-<end>  <name>`. `-` for `crap` and `cov` means the function is unscored: no coverage report covers its language; those lines follow the scored ones, most complex first. `cov 0.0%` means the reports cover the function's language but not the function. The file is relative to the folder dreck ran in, not to the repository root. Cite a function by its location, not by its name: two functions can share a name. `No source files to analyze.` means nothing was selected; with `--changed-functions`, that the working tree holds no uncommitted change in the folder. dreck writes no file.
 
 ### What is skipped
 

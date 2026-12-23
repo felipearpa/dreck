@@ -15,7 +15,7 @@ def read(source, path=PATH):
     return functions(SPEC, source, path)
 
 
-def entries(source, path=PATH):
+def names_of(source, path=PATH):
     return [fn.name for fn in read(source, path)]
 
 
@@ -23,7 +23,7 @@ def complexity_of(body, name="choose"):
     return complexity_in(SPEC, f"module Demo\n\n{body}", "Demo.fs", name)
 
 
-def test_when_reading_then_module_functions_nested_modules_and_type_members_are_entries():
+def test_when_reading_then_module_functions_nested_modules_and_type_members_are_read():
     source = """
 namespace Demo.Core
 
@@ -43,10 +43,10 @@ type Widget(size: int) =
     interface System.IDisposable with
         member _.Dispose() = ()
 """
-    assert entries(source) == ["place", "tick", "half", "Grow", "Make", "Area", "Dispose"]
+    assert names_of(source) == ["place", "tick", "half", "Grow", "Make", "Area", "Dispose"]
 
 
-def test_given_let_rec_and_bindings_and_a_record_member_when_reading_then_each_is_an_entry():
+def test_given_let_rec_and_bindings_and_a_record_member_when_reading_then_each_is_a_function():
     source = """
 module Demo.Http.Routes
 
@@ -57,7 +57,7 @@ type Point =
     { X: int }
     static member Zero = { X = 0 }
 """
-    assert entries(source) == ["even", "odd", "Zero"]
+    assert names_of(source) == ["even", "odd", "Zero"]
 
 
 def test_given_no_module_line_when_reading_then_the_functions_are_found():
@@ -67,11 +67,11 @@ open System
 let greet name = "hi " + name
 printfn "%s" (greet "x")
 """
-    assert entries(source, "src/board.fs") == ["greet"]
-    assert entries(source, "scripts/build.fsx") == ["greet"]
+    assert names_of(source, "src/board.fs") == ["greet"]
+    assert names_of(source, "scripts/build.fsx") == ["greet"]
 
 
-def test_given_a_return_type_when_reading_then_the_function_is_an_entry():
+def test_given_a_return_type_when_reading_then_the_function_is_read():
     source = """
 namespace Demo
 
@@ -90,7 +90,7 @@ module Text =
     ]
 
 
-def test_given_a_destructured_union_value_when_reading_then_it_is_no_entry():
+def test_given_a_destructured_union_value_when_reading_then_it_is_not_read():
     source = """
 namespace Demo
 
@@ -101,8 +101,8 @@ module Values =
     let [<Literal>] Some z = opt
     let place x = x + 1
 """
-    assert entries(source) == ["place"]
-    assert entries("module Demo\n\nlet Some y = opt\nlet Ok (a, b) = r\n") == []
+    assert names_of(source) == ["place"]
+    assert names_of("module Demo\n\nlet Some y = opt\nlet Ok (a, b) = r\n") == []
 
 
 def test_given_a_pascal_case_let_with_arguments_when_reading_then_it_is_a_union_case_pattern():
@@ -113,7 +113,7 @@ let Validate x = x > 0
 let validate x = x > 0
 let Handler = fun x -> x + 1
 """
-    assert entries(source) == ["validate", "Handler"]
+    assert names_of(source) == ["validate", "Handler"]
 
 
 def test_given_an_active_pattern_when_reading_then_its_pattern_text_names_it():
@@ -123,13 +123,13 @@ module Demo.Numbers
 let (|Even|Odd|) n = if n % 2 = 0 then Even else Odd
 let inline (|Positive|_|) x = if x > 0 then Some x else None
 """
-    assert entries(source) == [
+    assert names_of(source) == [
         "|Even|Odd|",
         "|Positive|_|",
     ]
 
 
-def test_given_a_lambda_bound_to_a_value_when_reading_then_it_is_an_entry():
+def test_given_a_lambda_bound_to_a_value_when_reading_then_it_is_a_function():
     source = """
 module Demo.Handlers
 
@@ -140,7 +140,7 @@ let pick = function
     | 1 -> "one"
     | _ -> "many"
 """
-    assert entries(source) == [
+    assert names_of(source) == [
         "handler",
         "typed",
         "wrapped",
@@ -148,7 +148,7 @@ let pick = function
     ]
 
 
-def test_given_nested_lambdas_partials_compositions_and_statements_when_reading_then_none_is_an_entry():
+def test_given_nested_lambdas_partials_compositions_and_statements_when_reading_then_none_is_read():
     source = """
 module Demo.Values
 
@@ -161,7 +161,7 @@ let outer x =
     inner x + lam true
 do printfn "ready"
 """
-    assert entries(source) == ["outer"]
+    assert names_of(source) == ["outer"]
 
 
 def test_given_a_nested_lambda_when_scoring_then_it_counts_in_the_enclosing_function():
@@ -252,7 +252,7 @@ let choose input =
     assert complexity_of(body) == 1
 
 
-def test_when_reading_then_an_entry_spans_its_definition_lines():
+def test_when_reading_then_a_function_spans_its_definition_lines():
     source = """module Demo
 
 let rec even n =
@@ -479,7 +479,7 @@ def test_given_an_arrow_that_is_no_arm_when_scoring_then_it_adds_nothing(one_lin
     assert complexity_of(several_lines) == expected
 
 
-def test_given_an_attribute_on_a_function_name_when_reading_then_it_is_an_entry():
+def test_given_an_attribute_on_a_function_name_when_reading_then_it_is_read():
     source = """
 module Demo.Program
 
@@ -488,7 +488,7 @@ let [<EntryPoint>] main argv = 0
 let rec a x = x
 and [<Foo>] b y = y
 """
-    assert entries(source) == ["main", "a", "b"]
+    assert names_of(source) == ["main", "a", "b"]
 
 
 def test_given_a_value_bound_to_an_object_expression_when_reading_then_it_carries_its_members_complexity():

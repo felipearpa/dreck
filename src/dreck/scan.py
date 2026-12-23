@@ -46,8 +46,8 @@ def read_files(files: list[Path], root: Path) -> tuple[list[Function], list[str]
     return functions, broken, unreadable
 
 
-class Unscored:
-    """The files of a narrowed run that are not scored, each read only the
+class UnchangedFiles:
+    """The selected files git does not report as changed, each read only the
     first time a question about the reports needs its functions.
 
     None of their functions prints, so their parse errors and read failures

@@ -18,8 +18,8 @@ class Function:
 
 
 @dataclass(frozen=True)
-class Entry:
-    """`coverage` (0 to 100) and `crap` are None when not measured."""
+class Score:
+    """`coverage` (0 to 100) and `crap` are None when the function is unscored."""
 
     name: str
     complexity: int

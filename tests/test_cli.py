@@ -380,7 +380,7 @@ def test_given_a_short_report_path_two_files_could_claim_when_running_narrowed_t
     assert scores(capsys.readouterr().out) == {("extra", 1): ("0.0%", "6.0")}
 
 
-def test_given_an_unscored_file_with_parse_errors_when_running_narrowed_then_it_is_not_named(tmp_path, capsys, monkeypatch):
+def test_given_an_unchanged_file_with_parse_errors_when_running_narrowed_then_it_is_not_named(tmp_path, capsys, monkeypatch):
     write(tmp_path, "Broken.kt", "fun broken( {\n")
     report = untested_beside_tested(tmp_path, "kotlin")
     monkeypatch.chdir(tmp_path)

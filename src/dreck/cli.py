@@ -14,10 +14,10 @@ from dreck.changed import ChangedLines, GitStatusError, changed_files, changed_l
 from dreck.coverage import ReportError, load
 from dreck.crap import scored, unmatched, worst_first
 from dreck.discover import source_files, spec_of, specs
-from dreck.model import Entry
+from dreck.model import Score
 from dreck.report import render
 from dreck.paths import display_path
-from dreck.scan import Unscored, read_files
+from dreck.scan import UnchangedFiles, read_files
 
 HELP = """\
 Usage: dreck [options] [path-or-fragment ...]
@@ -226,15 +226,15 @@ def _select(root: Path, options: Options) -> tuple[list[Path], list[Path], Chang
     return files, files, None
 
 
-def _touched(entries: list[Entry], root: Path, changes: ChangedLines) -> list[Entry]:
-    """The entries whose line range holds a changed line."""
+def _touched(scores: list[Score], root: Path, changes: ChangedLines) -> list[Score]:
+    """The scores whose line range holds a changed line."""
 
     by_file = {display_path(path, root): lines for path, lines in changes.items()}
     return [
-        entry
-        for entry in entries
-        if (lines := by_file.get(entry.path, set())) is None
-        or any(entry.start_line <= line <= entry.end_line for line in lines)
+        score
+        for score in scores
+        if (lines := by_file.get(score.path, set())) is None
+        or any(score.start_line <= line <= score.end_line for line in lines)
     ]
 
 
@@ -242,12 +242,12 @@ def _counted(count: int, noun: str) -> str:
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
-def _warn(functions, coverage, missed, unscored: Unscored) -> None:
+def _warn(functions, coverage, missed, unchanged: UnchangedFiles) -> None:
     """Name each given path that holds none of the run's functions, then hint at the reports each uncovered language needs."""
 
     if coverage is None:
         return
-    for path in unmatched(functions, coverage, unscored):
+    for path in unmatched(functions, coverage, unchanged):
         print(
             f"dreck: --coverage-report {path}: matches none of the files being scored; "
             "was it made in another checkout or for another project?",
@@ -279,7 +279,7 @@ def run(argv: list[str] | None = None) -> int:
         return 1
     if not files:
         print("No source files to analyze.")
-        entries, unreadable, broken = [], [], []
+        scores, unreadable, broken = [], [], []
     else:
         try:
             coverage = load(options.reports, selected, root) if options.reports else None
@@ -292,17 +292,17 @@ def run(argv: list[str] | None = None) -> int:
         for file in broken:
             print(f"dreck: {file} has parse errors; scored as parsed", file=sys.stderr)
         # Coverage is decided over every selected file, as without --changed or
-        # --changed-functions; the files not scored are read only to answer it.
+        # --changed-functions; the unchanged files are read only to answer it.
         scoring = set(files)
-        unscored = Unscored([path for path in selected if path not in scoring], root)
-        entries, missed = scored(functions, coverage, unscored)
+        unchanged = UnchangedFiles([path for path in selected if path not in scoring], root)
+        scores, missed = scored(functions, coverage, unchanged)
         if changes is not None:
-            entries = _touched(entries, root, changes)
-        print(render(worst_first(entries)), end="", flush=True)
-        _warn(functions, coverage, missed, unscored)
+            scores = _touched(scores, root, changes)
+        print(render(worst_first(scores)), end="", flush=True)
+        _warn(functions, coverage, missed, unchanged)
     print(
         f"dreck: {_counted(len(files) - len(unreadable), 'file')} scanned, "
-        f"{_counted(len(entries), 'function')} scored, "
+        f"{_counted(len(scores), 'function')} scored, "
         f"{_counted(len(broken), 'file')} with parse errors, "
         f"{time.perf_counter() - started:.2f}s",
         file=sys.stderr,
