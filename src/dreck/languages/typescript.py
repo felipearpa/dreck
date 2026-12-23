@@ -19,7 +19,7 @@ its lines and decisions count in the method.
 import re
 from pathlib import PurePosixPath
 
-from dreck.coverage import BY_FILE_LINES
+from dreck.coverage import BY_FILE_LINES_WITHOUT_SINGLE_PATHS
 from dreck.model import Function
 from dreck.spec import LanguageSpec
 from dreck.treesitter import complexity, end_line, node_text, parse, start_line
@@ -138,7 +138,9 @@ SPEC = LanguageSpec(
     skips=_skips,
     functions=_functions,
     reports="an LCOV report (lcov.info)",
-    lookup=BY_FILE_LINES,
+    # Istanbul gives a default value one path, untaken when every call passes the argument;
+    # Node's test runner gives every branch one.
+    lookup=BY_FILE_LINES_WITHOUT_SINGLE_PATHS,
     # The other skipped folders are left out: another language may keep code under those names.
     prunes=_DEPENDENCIES,
 )

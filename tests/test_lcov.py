@@ -1,8 +1,11 @@
 # Ported from crapper's tests/test_coverage.py and tests/test_edges.py: their LCOV, branch and report-path matching cases, the Go ones read as LCOV.
+import pytest
+
 from dreck.cli import run
 from dreck.coverage import BY_FILE_LINES, Reports, normalize_path, read_lcov, source_parts
+from dreck.languages import fsharp, swift, typescript
 from dreck.model import Function
-from helpers import write
+from helpers import scores, write
 
 
 def function(path="Sources/Demo/Board.swift", start_line=3, end_line=5):
@@ -13,9 +16,9 @@ def lcov(*records: tuple[str, str]) -> str:
     return "".join(f"SF:{path}\n{body}end_of_record\n" for path, body in records)
 
 
-def percent(text: str, scored: Function, sources: list[str] | None = None) -> float | None:
+def percent(text: str, scored: Function, sources: list[str] | None = None, lookup=BY_FILE_LINES) -> float | None:
     reports = Reports(lines=read_lcov(text), sources=source_parts(sources or []))
-    return BY_FILE_LINES.percent(reports, scored)
+    return lookup.percent(reports, scored)
 
 
 def test_given_line_hits_when_scoring_then_the_functions_lines_count_and_a_missing_file_gives_nothing():
@@ -100,3 +103,53 @@ def test_given_an_lcov_file_of_any_name_when_running_then_it_is_read_and_a_short
         "crap 2.0  cc 1  cov 0.0%  b/main.swift:1-3  place",
         "crap 1.0  cc 1  cov 100.0%  a/b/main.swift:1-3  place",
     ]
+
+
+@pytest.mark.parametrize("folder", [".", "src"])
+def test_given_a_jest_report_when_running_in_the_package_or_its_src_then_each_record_reaches_its_file(
+    folder, tmp_path, capsys, monkeypatch
+):
+    write(tmp_path, "src/orders/service.ts", "export function order() {\n  return 1;\n}\n")
+    write(tmp_path, "src/users/service.ts", "export function user() {\n  return 1;\n}\n")
+    # Jest's lcov reporter names a file relative to the folder Jest ran in, whatever its `rootDir`.
+    write(
+        tmp_path,
+        "coverage/lcov.info",
+        "TN:\nSF:src/orders/service.ts\nFN:1,order\nFNF:1\nFNH:1\nFNDA:1,order\nDA:2,1\n"
+        "LF:1\nLH:1\nBRF:0\nBRH:0\nend_of_record\n"
+        "TN:\nSF:src/users/service.ts\nFN:1,user\nFNF:1\nFNH:0\nFNDA:0,user\nDA:2,0\n"
+        "LF:1\nLH:0\nBRF:0\nBRH:0\nend_of_record\n",
+    )
+    monkeypatch.chdir(tmp_path / folder)
+
+    assert run(["--coverage-report", str(tmp_path / "coverage" / "lcov.info")]) == 0
+
+    captured = capsys.readouterr()
+    assert scores(captured.out) == {("user", 1): ("0.0%", "2.0"), ("order", 1): ("100.0%", "1.0")}
+    assert "matches none of the files" not in captured.err
+
+
+# As Jest reports a function on lines 3-5: a default value is a branch with one path, an `if` one with two.
+RAN = "DA:3,1\nDA:4,1\nDA:5,1\n"
+UNUSED_DEFAULT = "BRDA:3,0,0,0\n"
+HALF_TAKEN_IF = "BRDA:4,1,0,1\nBRDA:4,1,1,0\n"
+
+
+@pytest.mark.parametrize(
+    ("body", "javascript", "others"),
+    [
+        pytest.param(RAN + UNUSED_DEFAULT, 100.0, 0.0, id="alone on lines that all ran"),
+        pytest.param("DA:3,1\nDA:4,0\n" + "BRDA:3,0,0,1\n", 50.0, 100.0, id="taken, on lines that half ran"),
+        pytest.param(RAN + UNUSED_DEFAULT + HALF_TAKEN_IF, 50.0, 100 / 3, id="beside an if"),
+        pytest.param(RAN + "BRDA:3,0,0,1\n" + HALF_TAKEN_IF, 50.0, 200 / 3, id="taken, beside an if"),
+        pytest.param(RAN + UNUSED_DEFAULT + "BRDA:3,1,0,1\nBRDA:3,1,1,0\n", 50.0, 100 / 3, id="on the line of an if"),
+        pytest.param(RAN + "BRDA:3,0,0,1\nBRDA:4,0,0,0\n", 100.0, 50.0, id="two of one number on two lines"),
+        pytest.param(RAN + HALF_TAKEN_IF, 50.0, 50.0, id="none"),
+    ],
+)
+def test_given_a_branch_with_one_path_when_scoring_then_only_javascript_and_typescript_leave_it_out(body, javascript, others):
+    text = lcov(("src/board", body))
+    scored = function(path="src/board")
+    assert percent(text, scored, lookup=typescript.SPEC.lookup) == javascript
+    assert percent(text, scored, lookup=swift.SPEC.lookup) == others
+    assert percent(text, scored, lookup=fsharp.SPEC.lookup) == others

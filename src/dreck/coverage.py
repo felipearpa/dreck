@@ -11,8 +11,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from functools import cached_property
+from dataclasses import dataclass, field, replace
+from functools import cached_property, partial
 from pathlib import Path, PureWindowsPath
 from urllib.parse import unquote
 
@@ -29,12 +29,14 @@ class ReportError(Exception):
 class Lines(dict):
     """One file's lines, `line → (covered, total)`, and its branches, `line → (covered, total)`.
 
-    Each `BRDA` record on a line counts as one branch.
+    Each `BRDA` record on a line counts as one branch. `paths` splits an LCOV
+    record's counts by the branch each path belongs to, `line → branch → (covered, total)`.
     """
 
     def __init__(self):
         super().__init__()
         self.branches: dict[int, tuple[int, int]] = {}
+        self.paths: dict[int, dict[str, tuple[int, int]]] = {}
 
 
 @dataclass
@@ -259,13 +261,31 @@ def _sum(found: dict[int, tuple[int, int]], start: int, end: int) -> tuple[int, 
     return covered, total
 
 
-def _lines_percent(reports: Reports, function: Function) -> float | None:
-    """Branch coverage of the function's lines when they hold a branch record, line coverage otherwise."""
+def _single_paths(record: Lines, start: int, end: int) -> tuple[int, int]:
+    """The branches an LCOV record gives one path only."""
+
+    singles = [
+        covered
+        for number in range(start, end + 1)
+        for covered, total in record.paths.get(number, {}).values()
+        if total == 1
+    ]
+    return sum(singles), len(singles)
+
+
+def _lines_percent(reports: Reports, function: Function, single_paths: bool = True) -> float | None:
+    """Branch coverage of the function's lines when they hold a branch record, line coverage otherwise.
+
+    Without `single_paths`, a branch an LCOV record gives one path only is no branch.
+    """
 
     record = reports.record(function.path)
     if record is None:
         return None
     covered, total = _sum(record.branches, function.start_line, function.end_line)
+    if not single_paths:
+        single_covered, single_total = _single_paths(record, function.start_line, function.end_line)
+        covered, total = covered - single_covered, total - single_total
     if total:
         return _percent(covered, total)
     return _percent(*_sum(record, function.start_line, function.end_line))
@@ -276,6 +296,8 @@ BY_FILE_LINES = Lookup(
     percent=_lines_percent,
     may_hold=lambda reports, path: reports.record(path) is not None,
 )
+# For a language whose LCOV writers record a default value, or every branch, with one path only.
+BY_FILE_LINES_WITHOUT_SINGLE_PATHS = replace(BY_FILE_LINES, percent=partial(_lines_percent, single_paths=False))
 
 
 _DOCTYPE = re.compile(r"<!DOCTYPE[^>]*>", re.IGNORECASE)
@@ -323,8 +345,10 @@ def read_lcov(text: str) -> dict[str, Lines]:
         elif current is not None and (hit := _DA.match(line)):
             current[int(hit[1])] = (1 if int(hit[2]) > 0 else 0, 1)
         elif current is not None and (branch := _BRDA.match(line)):
-            covered, total = current.branches.get(int(branch[1]), (0, 0))
-            current.branches[int(branch[1])] = (covered + _taken(branch[4]), total + 1)
+            number, taken = int(branch[1]), _taken(branch[4])
+            for counts, key in ((current.branches, number), (current.paths.setdefault(number, {}), branch[2])):
+                covered, total = counts.get(key, (0, 0))
+                counts[key] = (covered + taken, total + 1)
     return found
 
 
