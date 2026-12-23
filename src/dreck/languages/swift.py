@@ -12,8 +12,10 @@ patterns, so each is told apart by its parent node.
 Functions are `func` declarations, initializers (`init`), `deinit`, and
 `subscript` with a body, and properties with a body: computed properties
 (getter and setter are one function), `willSet`/`didSet` observers, and a
-property initialised by a closure. Functions nested in another function and
-closures stay in the enclosing function.
+property whose value contains a closure at any depth. A closure in an attribute
+is not in the value. A property in a block of statements is a local variable,
+not a function. Functions nested in another function and closures stay in the
+enclosing function.
 
 Node names are those of the alex-pinkus/tree-sitter-swift grammar shipped in
 tree-sitter-language-pack 1.25.2.
@@ -25,7 +27,7 @@ from pathlib import PurePosixPath
 from dreck.coverage import BY_FILE_LINES
 from dreck.model import Function
 from dreck.spec import LanguageSpec
-from dreck.treesitter import child_of_type, complexity, end_line, node_text, parse, start_line
+from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, parse, start_line
 
 # The grammar rejects the empty tuple as an argument, `.success(())`.
 _EMPTY_TUPLE_ARGUMENT = "(())"
@@ -39,7 +41,6 @@ _INIT_WHERE = re.compile(
     r"where\b(?:(?!\b(?:func|var|let|init|subscript|typealias|associatedtype|case)\b)[^{};])*(?=\{)"
 )
 
-_NESTING = {"lambda_literal"}
 _BRANCHES = {
     "if_statement",
     "guard_statement",
@@ -172,23 +173,37 @@ def _is_decision(node) -> bool:
     return False
 
 
-def _is_closure_value(node) -> bool:
-    if node.type == "lambda_literal":
-        return True
-    return node.type == "call_expression" and child_of_type(node, "lambda_literal") is not None
+def _is_misread(node) -> bool:
+    """Whether the grammar failed to parse what holds `node`."""
+
+    while node is not None and node.type != "ERROR":
+        node = node.parent
+    return node is not None
+
+
+def _is_local(node) -> bool:
+    """A closure, or a property in a block, such as an `if` at the top of a file."""
+
+    if node.type != "property_declaration" or _parent_type(node) != "statements":
+        return node.type == "lambda_literal"
+    # In a class it misreads, the grammar can put a property in a block that is not there. Only a computed one is
+    # kept: one holding a closure can't be told from a local closure in a function the grammar misreads.
+    return child_of_type(node, *_PROPERTY_BODIES) is None or not _is_misread(node)
 
 
 def _property_name(data: bytes, node) -> str | None:
-    """The property's name when its declaration has a body."""
+    """The name of the first property in the declaration with a body or a closure in its value."""
 
-    has_body = any(
-        child.type in _PROPERTY_BODIES or _is_closure_value(child) for child in node.children
-    )
-    pattern = child_of_type(node, "pattern")
-    ident = child_of_type(pattern, "simple_identifier") if pattern is not None else None
-    if not has_body or ident is None:
-        return None
-    return node_text(data, ident)
+    ident = None
+    for index, child in enumerate(node.children):
+        if child.type == "pattern":
+            ident = child_of_type(child, "simple_identifier")
+            continue
+        is_value = node.field_name_for_child(index) == "value"
+        has_body = child.type in _PROPERTY_BODIES or (is_value and any(nodes_of_type(child, "lambda_literal")))
+        if has_body and ident is not None:
+            return node_text(data, ident)
+    return None
 
 
 def _function_name(data: bytes, node) -> str | None:
@@ -215,6 +230,8 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
+        if _is_local(node):
+            continue
         name = _function_name(data, node)
         if name is not None:
             found.append(
@@ -226,8 +243,6 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
                     path=path,
                 )
             )
-            continue
-        if node.type in _NESTING:
             continue
         stack.extend(reversed(node.children))
     return found, tree.root_node.has_error

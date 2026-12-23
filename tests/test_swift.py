@@ -72,6 +72,69 @@ struct Cell {
     ]
 
 
+def test_given_a_closure_at_any_depth_of_the_value_when_reading_then_the_property_is_a_function():
+    source = """
+let queue = Queue(jobs: [Job(run: { start() })])
+
+struct Cell {
+    let labels = items.map { $0.label }
+    let first = try load(from: [{ path }]).first
+    static let picks = ready ? [{ 1 }] : [{ 2 }]
+    @State private var total = items.filter { $0 > 0 && $0 < 9 }.count
+}
+
+enum Style {
+    static let shared = Theme { dark }
+}
+"""
+    assert [(fn.name, fn.complexity) for fn in read(source)] == [
+        ("queue", 1),
+        ("labels", 1),
+        ("first", 1),
+        ("picks", 2),
+        ("total", 2),
+        ("shared", 1),
+    ]
+
+
+def test_given_no_closure_in_the_value_when_reading_then_the_property_is_not_read():
+    source = """
+struct Cell {
+    let handler: (Int) -> Int
+    let size = max(width ?? 0, 1)
+    @Wrapper(transform: { $0 ?? 0 }) var attributed = 0
+    let (left, right) = (1, { 2 })
+}
+"""
+    assert names_of(source) == []
+
+
+def test_given_several_properties_in_one_declaration_when_reading_then_the_one_with_the_closure_names_it():
+    assert names_of("let limit = 2, handler = [{ 3 }]\n") == ["handler"]
+
+
+@pytest.mark.parametrize(
+    "block", ["if ready {{ {} }}", "for item in items {{ {} }}", "do {{ {} }} catch {{}}", "while ready {{ {} }}"]
+)
+def test_given_a_local_property_in_a_block_at_the_top_of_a_file_when_reading_then_it_is_not_read(block):
+    assert names_of(block.format("let names = items.map { $0.name }") + "\n", "main.swift") == []
+    assert names_of(block.format("var area: Int { func side() -> Int { 1 }; return side() }") + "\n", "main.swift") == []
+
+
+def test_given_a_class_the_grammar_misreads_when_reading_then_its_computed_property_is_read():
+    source = """
+        switch option {
+    override func update(selector: Selector<Channel>, interested: Events) throws {
+    }
+}
+final class Server: Base<Socket>, @unchecked Sendable {
+    private let group: Group
+    override public var isOpen: Bool { level > 0 && ready }
+    convenience init(
+"""
+    assert ("isOpen", 2) in [(fn.name, fn.complexity) for fn in read(source)]
+
+
 def test_given_nested_functions_closures_and_requirements_when_reading_then_none_is_read():
     source = """
 protocol Drawable {

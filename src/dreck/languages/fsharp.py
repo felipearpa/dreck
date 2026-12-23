@@ -11,11 +11,18 @@ Combinator calls such as `Option.map` and computation-expression binds such as
 `let!` add nothing.
 
 Functions are module- and type-level `let` functions, members, active patterns
-(named by their pattern text, `|Even|Odd|`), and lambdas bound to a value
-(`let handler = fun ...` or `= function ...`), and values bound to an object
-expression, which carry the complexity of its members. A function, lambda, or
-object expression inside another function stays in that function. Other values,
-such as a partial application or a composition, are not functions.
+(named by their pattern text, `|Even|Odd|`), and module- and type-level values
+whose body contains a lambda (`fun ...` or `function ...`) or an object
+expression at any depth, with the complexity of all they hold. A function,
+lambda, or object expression inside another function stays in that function.
+Other values, such as a partial application or a composition of named
+functions, are not functions. In a block that no function contains, such as a
+`do` or an `if` of a module, a `let` function is still one and a value is a
+local variable, even when it is a lambda. A `let` with arguments whose name
+starts with a capital letter is read as a union case pattern, not a function.
+A `let` that is not a function, there or in a module, leaves the named
+functions and the object expressions' members in it with no function around
+them, so each is a function itself.
 
 Node names are those of the F# grammar shipped in tree-sitter-language-pack
 1.25.2.
@@ -26,7 +33,7 @@ from pathlib import PurePosixPath
 from dreck.coverage import BY_FILE_LINES
 from dreck.model import Function
 from dreck.spec import LanguageSpec
-from dreck.treesitter import child_of_type, complexity, end_line, node_text, parse, start_line
+from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, parse, start_line
 
 _DECISIONS = {
     "if_expression",
@@ -37,8 +44,15 @@ _DECISIONS = {
 }
 _LOGIC = {"&&", "||"}
 _MATCHES = {"match_expression", "function_expression"}
-_BODIES = {"function_or_value_defn", "method_or_prop_defn"}
-_LAMBDAS = {"fun_expression", "function_expression"}
+# An object expression's members carry logic as a lambda does.
+_FUNCTION_VALUES = ("fun_expression", "function_expression", "object_expression")
+_MODULES = {"file", "namespace", "named_module", "module_defn"}
+# What the grammar can put between a module and its `let`: a `use`, which holds what follows it, an `#if`,
+# and, after a line it cannot parse, an error or an expression that takes the next lines for arguments.
+_BETWEEN = {
+    "declaration_expression", "preproc_if", "preproc_else",
+    "ERROR", "application_expression", "tuple_expression",
+}  # fmt: skip
 _NAME_NODES = ("identifier", "active_pattern", "op_identifier")
 
 
@@ -106,24 +120,6 @@ def _decision_test(data: bytes):
     return is_decision
 
 
-def _is_nested(node) -> bool:
-    current = node.parent
-    while current is not None:
-        if current.type in _BODIES:
-            return True
-        current = current.parent
-    return False
-
-
-def _unwrap(node):
-    """The expression inside parentheses and type annotations."""
-
-    current = node
-    while current is not None and current.type in {"paren_expression", "typecast_expression"}:
-        current = next((child for child in current.children if child.is_named), None)
-    return current
-
-
 def _pattern_name(data: bytes, node) -> str:
     text = "".join(node_text(data, node).split())
     if text.startswith("(") and text.endswith(")"):
@@ -158,14 +154,16 @@ def _name_pattern(left):
     return pattern
 
 
-def _holds_function(value) -> bool:
-    """A lambda, or an object expression whose members carry the logic."""
+def _is_local(defn) -> bool:
+    """Whether a `let` that no function contains is in a block, such as a `do` or an `if`, not in a module or a type."""
 
-    if value is None:
+    holder = defn.parent
+    if holder.type != "declaration_expression":
         return False
-    if value.type == "brace_expression":
-        return child_of_type(value, "object_expression") is not None
-    return value.type in _LAMBDAS
+    while holder is not None and holder.type in _BETWEEN:
+        holder = holder.parent
+    # The root is an ERROR in some files the grammar cannot parse.
+    return holder is not None and holder.type not in _MODULES
 
 
 def _value_name(data: bytes, left, body) -> str | None:
@@ -176,7 +174,7 @@ def _value_name(data: bytes, left, body) -> str | None:
     # as a value whose pattern is the name followed by its arguments.
     if pattern.named_child_count > 1:
         return _named_function(data, pattern.named_children[0])
-    if not _holds_function(_unwrap(body)):
+    if _is_local(left.parent) or not any(nodes_of_type(body, *_FUNCTION_VALUES)):
         return None
     return node_text(data, pattern)
 
@@ -228,11 +226,15 @@ class _Reader:
             )
         )
 
-    def read_let(self, defn) -> None:
+    def read_let(self, defn) -> list:
+        unread = []
         for start, left, body in _bindings(defn):
             name = _binding_name(self.data, left, body)
             if name is not None:
                 self.add(name, start, body, body)
+            else:
+                unread.append(body)
+        return unread
 
     def read_member(self, defn) -> None:
         name = _member_name(self.data, defn)
@@ -241,13 +243,15 @@ class _Reader:
         owner = defn.parent if defn.parent is not None else defn
         self.add(name, owner, defn, defn)
 
-    def read(self, node) -> None:
-        if node.type not in _BODIES or _is_nested(node):
-            return
+    def read(self, node) -> list:
+        """Add the functions `node` declares, and return the nodes in it that no function contains."""
+
         if node.type == "function_or_value_defn":
-            self.read_let(node)
-        else:
+            return self.read_let(node)
+        if node.type == "method_or_prop_defn":
             self.read_member(node)
+            return []
+        return node.children
 
 
 def _functions(source: str, path: str) -> tuple[list[Function], bool]:
@@ -256,8 +260,7 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
-        reader.read(node)
-        stack.extend(reversed(node.children))
+        stack.extend(reversed(reader.read(node)))
     return reader.found, tree.root_node.has_error
 
 

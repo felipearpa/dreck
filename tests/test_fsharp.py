@@ -148,6 +148,158 @@ let pick = function
     ]
 
 
+def test_given_a_lambda_at_any_depth_of_the_value_when_reading_then_it_is_a_function():
+    source = """
+module Demo.Handlers
+
+let names = List.map (fun x -> if x > 0 then x else 0)
+let routes =
+    [ "a", (fun x -> x)
+      "b", function
+           | 1 -> 1
+           | _ -> 2 ]
+let private store = Store.wrap { new IStore with member _.Get(k) = if k = "" then 0 else 1 }
+
+type Widget() =
+    let picks = [ fun x -> x ]
+    static let shared = lazy (List.filter (fun x -> x > 0 && x < 9) xs)
+    let mutable plain = 1
+"""
+    assert [(fn.name, fn.complexity) for fn in read(source)] == [
+        ("names", 2),
+        ("routes", 3),
+        ("store", 2),
+        ("picks", 1),
+        ("shared", 2),
+    ]
+
+
+def test_given_a_lambda_in_a_tuple_binding_or_a_member_val_when_reading_then_it_is_not_read():
+    source = """
+module Demo.Values
+
+let left, right = (fun x -> x), 1
+
+type Widget() =
+    member val Pick = (fun x -> x) with get, set
+"""
+    assert names_of(source) == []
+
+
+_LOCALS = """
+        let pick = fun x -> x
+        let names = List.map (fun x -> x) xs
+        let twice y = if y > 0 then y * 2 else 0
+        let check y : int =
+            let inner z = z
+            inner y
+        run (twice 1)
+"""
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        f"module Demo =\n    do{_LOCALS}",
+        f"type Demo() =\n    do{_LOCALS}",
+        f"type Demo() =\n    static do{_LOCALS}",
+        f"module Demo =\n    for x in xs do{_LOCALS}",
+        f"module Demo =\n    while ready do{_LOCALS}",
+        f"module Demo =\n    if ready then{_LOCALS}",
+        f"module Demo =\n    match x with\n    | _ ->{_LOCALS}",
+        f"module Demo =\n    try{_LOCALS}    with _ -> ()\n",
+    ],
+)
+def test_given_a_let_in_a_block_outside_any_function_when_reading_then_only_a_named_function_is_read(block):
+    after = "    let after = fun x -> x\n"
+    found = [(fn.name, fn.complexity) for fn in read(f"namespace N\n\n{block}{after}")]
+    assert found == [("twice", 2), ("check", 1), ("after", 1)]
+
+
+def test_given_a_local_value_in_a_block_when_reading_then_the_functions_inside_it_are_read():
+    source = """
+module Demo
+
+do
+    let disposable = { new IStore with member _.Get(k) = if k = "" then 0 else 1 }
+    let total =
+        let step y =
+            let twice z = z * 2
+            if y > 0 then twice y else 0
+        step 1
+    let pick = fun x ->
+        let inner z = z && x
+        inner x
+    let left, right = (let half y = y / 2 in half 1), 2
+    run disposable
+"""
+    assert [(fn.name, fn.complexity) for fn in read(source)] == [("Get", 2), ("step", 2), ("inner", 2), ("half", 1)]
+
+
+def test_given_functions_and_values_joined_by_and_in_a_block_when_reading_then_nothing_is_read_twice():
+    source = """
+module Demo
+
+do
+    let rec first x =
+        let hidden y = if y then 1 else 2
+        hidden x
+    and second = fun x ->
+        let shown y = if y then 1 else 2
+        shown x
+    and third x =
+        let hidden y = y
+        hidden x
+    first true
+"""
+    assert sorted((fn.name, fn.complexity) for fn in read(source)) == [("first", 2), ("shown", 2), ("third", 1)]
+
+
+def test_given_a_value_at_the_top_with_no_lambda_when_reading_then_the_named_function_inside_it_is_read():
+    source = """
+module Demo
+
+let total =
+    let step y = if y then 1 else 2
+    step true
+let left, right = (let half y = y / 2 in half 1), 2
+"""
+    assert [(fn.name, fn.complexity) for fn in read(source)] == [("step", 2), ("half", 1)]
+
+
+@pytest.mark.parametrize("last", ["", 'printfn "%d" (get 1)\n'])
+def test_given_a_use_at_the_top_when_reading_then_what_follows_it_is_read(last):
+    source = f"""
+let before x = x
+use client = new HttpClient()
+let get x = if x > 0 then 1 else 2
+let handler = fun x -> x
+let names = List.map (fun x -> x) xs
+do
+    use file = open "a"
+    let local = fun x -> x
+    local file
+{last}"""
+    assert names_of(source, "scripts/fetch.fsx") == ["before", "get", "handler", "names"]
+    assert names_of(f"module Demo\n{source}") == ["before", "get", "handler", "names"]
+
+
+def test_given_a_line_the_grammar_cannot_parse_above_when_reading_then_a_value_at_the_top_is_still_read():
+    source = """namespace Demo
+
+module Filters
+
+    let private known (values: Values) =
+        values
+        |> List.ofSeq
+
+    let filter =
+        { new IFilter with
+            member _.Run(x) = if x then 1 else 2 }
+"""
+    assert ("filter", 2) in [(fn.name, fn.complexity) for fn in read(source)]
+
+
 def test_given_nested_lambdas_partials_compositions_and_statements_when_reading_then_none_is_read():
     source = """
 module Demo.Values
