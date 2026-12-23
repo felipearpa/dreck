@@ -55,7 +55,7 @@ def test_given_no_report_when_running_then_one_labelled_line_per_function_prints
         (1, "app/src/main/kotlin/Choose.kt:9-11", "plain"),
     ]
     assert len(captured.err.splitlines()) == 1
-    assert summary(captured.err) == "dreck: 2 files scanned, 3 functions scored, 0 files with parse errors, <time>"
+    assert summary(captured.err) == "dreck: 2 files scanned, 3 functions, 0 files with parse errors, <time>"
 
 
 def test_given_paths_and_fragments_when_running_then_they_select_the_files(tmp_path, capsys, monkeypatch):
@@ -131,7 +131,7 @@ def test_given_a_broken_file_when_running_then_it_is_named_and_still_scored(tmp_
     err = captured.err.splitlines()
     assert err[0] == "dreck: Broken.kt has parse errors; scored as parsed"
     assert len(err) == 2
-    assert re.fullmatch(r"dreck: 2 files scanned, \d+ functions? scored, 1 file with parse errors, <time>", summary(captured.err))
+    assert re.fullmatch(r"dreck: 2 files scanned, \d+ functions?, 1 file with parse errors, <time>", summary(captured.err))
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file chmod 000 denies")
@@ -147,7 +147,7 @@ def test_given_an_unreadable_file_when_running_then_it_is_skipped_with_a_warning
     assert listed(captured.out) == [(1, "Orders.kt:1-1", "orders")]
     err = captured.err.splitlines()
     assert err[0] == "dreck: Locked.kt cannot be read; skipped"
-    assert summary(captured.err) == "dreck: 1 file scanned, 1 function scored, 0 files with parse errors, <time>"
+    assert summary(captured.err) == "dreck: 1 file scanned, 1 function, 0 files with parse errors, <time>"
 
 
 def test_when_running_then_no_file_is_written(tmp_path, capsys, monkeypatch):
@@ -217,7 +217,7 @@ def test_given_changes_in_and_out_of_the_folder_when_running_with_changed_then_o
         (2, "src/main/kotlin/Orders.kt:1-4", "total"),
         (1, "src/main/kotlin/Orders.kt:6-8", "plain"),
     ]
-    assert summary(captured.err) == "dreck: 1 file scanned, 2 functions scored, 0 files with parse errors, <time>"
+    assert summary(captured.err) == "dreck: 1 file scanned, 2 functions, 0 files with parse errors, <time>"
 
 
 def test_given_changes_in_and_out_of_the_folder_when_running_with_changed_functions_then_only_the_functions_holding_a_changed_line_are_listed(tmp_path, capsys, monkeypatch):
@@ -233,7 +233,7 @@ def test_given_changes_in_and_out_of_the_folder_when_running_with_changed_functi
         (1, "src/main/kotlin/New.kt:3-3", "second"),
         (1, "src/main/kotlin/Orders.kt:6-8", "plain"),
     ]
-    assert summary(captured.err) == "dreck: 2 files scanned, 3 functions scored, 0 files with parse errors, <time>"
+    assert summary(captured.err) == "dreck: 2 files scanned, 3 functions, 0 files with parse errors, <time>"
 
 
 def test_given_an_edit_outside_every_function_when_running_with_changed_functions_then_nothing_is_listed(tmp_path, capsys, monkeypatch):
@@ -246,7 +246,7 @@ def test_given_an_edit_outside_every_function_when_running_with_changed_function
 
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert summary(captured.err) == "dreck: 1 file scanned, 0 functions scored, 0 files with parse errors, <time>"
+    assert summary(captured.err) == "dreck: 1 file scanned, 0 functions, 0 files with parse errors, <time>"
 
 
 @pytest.mark.parametrize("option", ["--changed", "--changed-functions"])

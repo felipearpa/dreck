@@ -211,7 +211,7 @@ These warnings may be printed; the report is printed in full either way:
 Each file the grammar cannot fully parse is named in a warning (`dreck: <file> has parse errors; scored as parsed`); the functions it could read are still scored. A source file dreck cannot open, for lack of permission for instance, is named on standard error (`dreck: <file> cannot be read; skipped`) and left out. Each run ends with one summary line, whose count of files scanned leaves out the files that could not be read, and whose count of functions is the lines printed (with `--changed-functions`, the functions holding a changed line):
 
 ```
-dreck: 468 files scanned, 1251 functions scored, 0 files with parse errors, 0.40s
+dreck: 468 files scanned, 1251 functions, 0 files with parse errors, 0.40s
 ```
 
 ## What F# counts

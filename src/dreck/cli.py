@@ -302,7 +302,7 @@ def run(argv: list[str] | None = None) -> int:
         _warn(functions, coverage, missed, unchanged)
     print(
         f"dreck: {_counted(len(files) - len(unreadable), 'file')} scanned, "
-        f"{_counted(len(scores), 'function')} scored, "
+        f"{_counted(len(scores), 'function')}, "
         f"{_counted(len(broken), 'file')} with parse errors, "
         f"{time.perf_counter() - started:.2f}s",
         file=sys.stderr,
