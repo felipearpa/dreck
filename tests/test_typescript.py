@@ -319,7 +319,7 @@ def test_when_reading_then_functions_carry_their_lines_and_path():
 
 
 @BOTH
-def test_when_reading_then_a_function_carries_the_line_of_each_if_without_an_else_and_of_each_branch_with_one_path(path):
+def test_when_reading_then_a_function_carries_the_line_of_each_if_without_an_else_and_of_each_branch_with_one_outcome(path):
     source = """
 function choose(a, b = 1) {
   if (a) {} else {}
@@ -341,14 +341,14 @@ class Box {
   close() {}
 }
 """
-    found = {fn.name: (fn.plain_ifs, fn.single_paths) for fn in functions(SPEC, source, path)}
+    found = {fn.name: (fn.landmarks.plain_ifs, fn.landmarks.single_outcomes) for fn in functions(SPEC, source, path)}
     assert found == {"choose": ((4, 6, 8, 8, 14), (2, 9, 9, 10, 10, 12, 13)), "open": ((18,), ()), "close": ((), ())}
 
 
 @pytest.mark.parametrize(("before", "line"), [("", 1), ("\n", 2), ("\n\n\n", 2), ("  \n", 1), ("// a\n\n", 1)])
-def test_when_reading_then_a_function_carries_the_line_a_v8_report_gives_the_file(before, line):
+def test_when_reading_then_a_function_carries_the_line_of_the_branch_a_v8_report_gives_the_file(before, line):
     (found,) = functions(SPEC, before + "const close = () => 1;\n", TS)
-    assert found.file_start == line
+    assert found.landmarks.file_start == line
 
 
 @BOTH
@@ -369,7 +369,7 @@ def test_when_reading_then_a_function_carries_the_line_a_v8_report_gives_the_fil
 )
 def test_given_an_istanbul_hint_right_before_an_if_when_reading_then_its_line_is_left_out(before, lines, path):
     (found,) = functions(SPEC, f"function choose(a, b) {{\n{before}\nif (a) return 1;\n}}\n", path)
-    assert found.plain_ifs == lines
+    assert found.landmarks.plain_ifs == lines
 
 
 @BOTH

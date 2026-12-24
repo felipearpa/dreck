@@ -8,6 +8,10 @@ dreck scores the functions of a project by how complex and how untested they are
 Named code with a body of its own that gets one line in the output. A property, field or constant whose value holds code to run is a function too; code inside a function belongs to that function.
 _Avoid_: Entry, unit, method (as the general word)
 
+**Outcome**:
+One of the ways a branch can go, such as an `if` being entered or skipped. A report counts how often each one happened.
+_Avoid_: Path, side, arm
+
 **Score**:
 What dreck concludes about one function: its complexity, coverage and CRAP together. The CRAP number alone is called CRAP.
 _Avoid_: Entry, row, result

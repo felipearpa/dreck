@@ -23,8 +23,8 @@ field in both, so it counts in the field.
 import re
 from pathlib import PurePosixPath
 
-from dreck.coverage import BY_FILE_PATHS_AND_CALLS
-from dreck.model import Function
+from dreck.coverage import BY_FILE_OUTCOMES_AND_CALLS
+from dreck.model import Function, Landmarks
 from dreck.spec import LanguageSpec
 from dreck.treesitter import complexity, end_line, node_text, nodes_of_type, parse, start_line
 
@@ -118,7 +118,7 @@ def _name(node):
 
 
 def _has_hint(data: bytes, node) -> bool:
-    """Whether a comment right before `node` tells Istanbul to leave out one side of it, or all of it."""
+    """Whether a comment right before `node` tells Istanbul to leave out one outcome of it, or all of it."""
 
     before = node.prev_sibling
     while before is not None and before.type == "comment":
@@ -135,8 +135,8 @@ def _plain_ifs(data: bytes, node) -> tuple[int, ...]:
     return tuple(start_line(found) for found in ifs if not _has_hint(data, found))
 
 
-def _has_single_path(data: bytes, node) -> bool:
-    """Whether Istanbul gives `node` one path in any report: a default value, a `switch` of one label, a hinted `if`."""
+def _has_single_outcome(data: bytes, node) -> bool:
+    """Whether Istanbul gives `node` one outcome in any report: a default value, a `switch` of one label, a hinted `if`."""
 
     if node.type in _PARAMETERS:
         return node.child_by_field_name("value") is not None
@@ -146,13 +146,15 @@ def _has_single_path(data: bytes, node) -> bool:
     return node.type in _DEFAULTS or _has_hint(data, node)
 
 
-def _single_paths(data: bytes, node) -> tuple[int, ...]:
+def _single_outcomes(data: bytes, node) -> tuple[int, ...]:
     found = nodes_of_type(node, *_DEFAULTS, *_PARAMETERS, "switch_statement", "if_statement")
-    return tuple(start_line(each) for each in found if _has_single_path(data, each))
+    return tuple(start_line(each) for each in found if _has_single_outcome(data, each))
 
 
 def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     data, tree = parse(source, _GRAMMARS[PurePosixPath(path).suffix])
+    # v8-to-istanbul skips an empty first line, and no other.
+    file_start = 2 if source.startswith("\n") else 1
     found: list[Function] = []
     stack = [tree.root_node]
     while stack:
@@ -165,10 +167,7 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
                     start_line=start_line(node),
                     end_line=end_line(node),
                     path=path,
-                    plain_ifs=_plain_ifs(data, node),
-                    single_paths=_single_paths(data, node),
-                    # v8-to-istanbul skips an empty first line, and no other.
-                    file_start=2 if source.startswith("\n") else 1,
+                    landmarks=Landmarks(_plain_ifs(data, node), _single_outcomes(data, node), file_start),
                 )
             )
             continue
@@ -202,9 +201,9 @@ SPEC = LanguageSpec(
     skips=_skips,
     functions=_functions,
     reports="an LCOV report (lcov.info)",
-    # Istanbul gives a default value one path, untaken when every call passes the argument, and,
+    # Istanbul gives a default value one outcome, which never happens when every call passes the argument, and,
     # mapped back by Karma, an `if` without an `else` one; Node's test runner gives every branch one.
-    lookup=BY_FILE_PATHS_AND_CALLS,
+    lookup=BY_FILE_OUTCOMES_AND_CALLS,
     # The other skipped folders are left out: another language may keep code under those names.
     prunes=_DEPENDENCIES,
 )
