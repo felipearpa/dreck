@@ -12,6 +12,7 @@ import sys
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from enum import Enum, auto
 from functools import cached_property
 from pathlib import Path, PureWindowsPath
 from typing import NamedTuple
@@ -19,7 +20,7 @@ from urllib.parse import unquote
 
 from dreck import llvm
 from dreck.lcov import Record, outcomes_percent, read_lcov
-from dreck.lines import Lines, percent
+from dreck.lines import Call, Lines, blocks_percent, percent
 from dreck.model import Function
 from dreck.paths import display_path
 
@@ -42,7 +43,7 @@ class Method(NamedTuple):
 @dataclass
 class Reports:
     """`methods` maps a JVM class (`pkg.Outer$Inner`) to its methods. `lcov` holds each LCOV record
-    by the path it names; `counts` each line's hits, by absolute path, from
+    by the path it names; `counts` each file's line and call counts, by absolute path, from
     LLVM's coverage tools; `cobertura` each Cobertura file by its path relative
     to the current directory. `sources` are the selected files' paths, split
     into folders, so a short path cannot take a longer file's record.
@@ -50,21 +51,19 @@ class Reports:
 
     methods: dict[str, list[Method]] = field(default_factory=dict)
     lcov: dict[str, Record] = field(default_factory=dict)
-    counts: dict[str, dict[int, int]] = field(default_factory=dict)
+    counts: llvm.Counts = field(default_factory=dict)
     cobertura: dict[str, Lines] = field(default_factory=dict)
     sources: list[tuple[str, ...]] = field(default_factory=list)
     _keys: dict[str, str | None] = field(default_factory=dict, repr=False, compare=False)
 
     def add(self, other: Reports) -> None:
-        """Methods add up; the last LCOV record of a file wins; LLVM counts and Cobertura lines merge line by line."""
+        """Methods add up; the last LCOV record of a file wins; LLVM counts add up and Cobertura lines merge, line by line."""
 
         for name, methods in other.methods.items():
             self.methods.setdefault(name, []).extend(methods)
         self.lcov.update(other.lcov)
         for path, counts in other.counts.items():
-            into = self.counts.setdefault(path, {})
-            for number, hits in counts.items():
-                into[number] = into.get(number, 0) + hits
+            self.counts.setdefault(path, llvm.FileCounts()).add(counts)
         for path, record in other.cobertura.items():
             into = self.cobertura.setdefault(path, Lines())
             for number, (covered, _total) in record.items():
@@ -84,6 +83,7 @@ class Reports:
             record = Lines()
             for number in sorted(self.counts[path]):
                 record[number] = (1 if self.counts[path][number] > 0 else 0, 1)
+            record.calls = [Call(name, line, count) for (name, line), count in self.counts[path].calls.items()]
             found[path] = record
         found.update(self.cobertura)
         return found
@@ -97,19 +97,26 @@ class Reports:
         return None if key is None else self.files[key]
 
 
+class Untold(Enum):
+    """What a lookup answers when the reports do not tell whether a function ran, whether they hold it, only its file, or neither."""
+
+    CANNOT_TELL = auto()
+
+
 @dataclass(frozen=True)
 class Lookup:
     """How a language's functions are found in the reports.
 
     `holds` says whether the reports know the function's file or class, which
     makes its language one the reports cover; `percent` is None when they
-    hold nothing for the function itself. `may_hold` says, from a file's path
-    alone, whether `holds` can be true for one of its functions, so a narrowed
-    run reads no file that cannot answer.
+    hold nothing for the function itself, which scores 0%, and `CANNOT_TELL`
+    when that says nothing of whether it ran, which leaves it unscored.
+    `may_hold` says, from a file's path alone, whether `holds` can be true for
+    one of its functions, so a narrowed run reads no file that cannot answer.
     """
 
     holds: Callable[[Reports, Function], bool]
-    percent: Callable[[Reports, Function], float | None]
+    percent: Callable[[Reports, Function], float | Untold | None]
     may_hold: Callable[[Reports, str], bool]
 
 
@@ -142,7 +149,7 @@ def _telling(methods: list[Method]) -> list[Method]:
     return methods
 
 
-def _jvm_percent(reports: Reports, function: Function) -> float | None:
+def _jvm_percent(reports: Reports, function: Function) -> float | Untold | None:
     """Sum the methods one function compiles into.
 
     `name-<hash>` is a value-class mangling; `name$<anything>` is a lambda, an
@@ -157,7 +164,7 @@ def _jvm_percent(reports: Reports, function: Function) -> float | None:
     if function.shares_creation_line:
         found = _telling(found)
     if not found:
-        return None
+        return Untold.CANNOT_TELL if function.named_by_lambdas else None
     covered = sum(method.covered for method in found)
     return percent(covered, covered + sum(method.missed for method in found))
 
@@ -295,6 +302,23 @@ BY_FILE_LINES = Lookup(
 )
 # For a language whose LCOV writers may give a branch one outcome only, and list each function's calls.
 BY_FILE_OUTCOMES_AND_CALLS = replace(BY_FILE_LINES, percent=_outcomes_percent)
+
+
+def by_file_lines_and_blocks(is_block: Callable[[str], bool]) -> Lookup:
+    """As BY_FILE_LINES, but a function with `blocks` is scored by the lines inside them.
+
+    When the reports leave out one of its blocks, or its whole file, they cannot tell whether it ran.
+    `is_block` tells, by the name a report gives a function, whether it is such a block.
+    """
+
+    def found(reports: Reports, function: Function) -> float | Untold | None:
+        if not function.blocks:
+            return _lines_percent(reports, function)
+        record = reports.record(function.path)
+        share = None if record is None else blocks_percent(record, function, is_block)
+        return Untold.CANNOT_TELL if share is None else share
+
+    return replace(BY_FILE_LINES, percent=found)
 
 
 _DOCTYPE = re.compile(r"<!DOCTYPE[^>]*>", re.IGNORECASE)
@@ -509,7 +533,7 @@ def load(paths: list[str], files: list[Path], root: Path) -> Coverage:
     for the selected `files`.
 
     Methods reported under one class add up, whichever reports hold them;
-    LLVM line counts add up line by line, whatever the order of the paths;
+    LLVM counts add up line by line, whatever the order of the paths;
     Cobertura lines merge, a line covered when any report covered it;
     the last LCOV record of a file wins, and LLVM counts, keyed by absolute
     path, replace an LCOV record keyed by that same path; a Cobertura record,

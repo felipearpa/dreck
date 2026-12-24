@@ -33,7 +33,10 @@ class Function:
     unscored, not at 0%. `shares_creation_line`, set only when
     `named_by_lambdas` is True, says that one of those lambdas has code on the
     line that creates it: a report that counts by line says that code ran as
-    soon as the lambda is created.
+    soon as the lambda is created. `blocks` are the first and last line of each
+    piece of code in a property that a report lists as a function of its own;
+    with a lookup that reads them, they alone decide its coverage. Empty for
+    any other function.
     """
 
     name: str
@@ -45,6 +48,7 @@ class Function:
     landmarks: Landmarks | None = None
     named_by_lambdas: bool = False
     shares_creation_line: bool = False
+    blocks: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)

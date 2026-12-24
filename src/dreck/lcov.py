@@ -13,7 +13,7 @@ import re
 from collections import Counter
 from enum import Enum, auto
 
-from dreck.lines import Lines, percent, sum_within
+from dreck.lines import Call, Lines, percent, sum_within
 from dreck.model import Function, Landmarks
 
 
@@ -32,15 +32,13 @@ class Tool(Enum):
 class Record(Lines):
     """One file's record. `outcomes` splits its branches' counts by branch,
     `line → branch → (times its outcomes happened, outcomes)`; `hits` holds how often
-    each line ran; `calls` the first line and the calls of each function it
-    lists; `tool` what measured it.
+    each line ran; `tool` what measured it.
     """
 
     def __init__(self):
         super().__init__()
         self.outcomes: dict[int, dict[str, tuple[int, int]]] = {}
         self.hits: dict[int, int] = {}
-        self.calls: list[tuple[int, int]] = []
         self.tool = Tool.OTHER
 
 
@@ -53,8 +51,8 @@ _BRDA = re.compile(r"BRDA:(\d+),([^,]*),([^,]*),(-|\d+)")
 _INITIALIZERS = {"<instance_members_initializer>", "<static_initializer>"}
 
 
-def _calls(listed: list[tuple[int, str]], counts: list[tuple[int, str]]) -> list[tuple[int, int]]:
-    """The first line and the calls of each function a record lists.
+def _calls(listed: list[tuple[int, str]], counts: list[tuple[int, str]]) -> list[Call]:
+    """Each function a record lists.
 
     Names repeat in a file, so the lines and the counts are paired by order,
     and give nothing when their names do not line up. One of V8's
@@ -66,7 +64,7 @@ def _calls(listed: list[tuple[int, str]], counts: list[tuple[int, str]]) -> list
     if [name for _line, name in listed] != [name for _count, name in counts]:
         return []
     return [
-        (line, count)
+        Call(name, line, count)
         for (line, name), (count, _same) in zip(listed, counts)
         if not (count and name in _INITIALIZERS)
     ]
@@ -96,7 +94,9 @@ def _add_branch(record: Record, line: int, branch: str, times: int) -> None:
     branches[branch] = (happened + times, count + 1)
 
 
-def _record(rows: list[str]) -> Record:
+def read_record(rows: list[str]) -> Record:
+    """One record, from the rows between its `SF:` and its `end_of_record`."""
+
     record = Record()
     listed: list[tuple[int, str]] = []
     counts: list[tuple[int, str]] = []
@@ -133,7 +133,7 @@ def read_lcov(text: str) -> dict[str, Record]:
             current = None
         elif current is not None:
             current.append(row)
-    return {path: _record(rows) for path, rows in found.items()}
+    return {path: read_record(rows) for path, rows in found.items()}
 
 
 def _tells_plain_ifs(record: Record, landmarks: Landmarks, singles: Counter[int]) -> bool:
@@ -194,7 +194,7 @@ def outcomes_percent(record: Record, function: Function) -> float:
 
     landmarks = function.landmarks or Landmarks()
     span = range(function.start_line, function.end_line + 1)
-    calls = [count for line, count in record.calls if line in span]
+    calls = [call.count for call in record.calls if call.line in span]
     if calls and not any(calls) and not _unlisted_ran(record, function, landmarks):
         return 0.0
     if len(calls) == 1 and not any(line in record or line in record.branches for line in span):

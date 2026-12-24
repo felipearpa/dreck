@@ -17,6 +17,12 @@ is not in the value. A property in a block of statements is a local variable,
 not a function. Functions nested in another function and closures stay in the
 enclosing function.
 
+A property whose value contains a closure is scored by the lines of its
+closures and observers. The compiler lists each as a function of its own, on
+the line of its brace: a closure's mangled name ends in `fU_`, `fU0_` and so on
+(an autoclosure's, which is an argument and no closure of the source, in
+`fu_`), an observer's in `vw` or `vW`, and in `Z` after that when it is static.
+
 Node names are those of the alex-pinkus/tree-sitter-swift grammar shipped in
 tree-sitter-language-pack 1.25.2.
 """
@@ -24,7 +30,7 @@ tree-sitter-language-pack 1.25.2.
 import re
 from pathlib import PurePosixPath
 
-from dreck.coverage import BY_FILE_LINES
+from dreck.coverage import by_file_lines_and_blocks
 from dreck.model import Function
 from dreck.spec import LanguageSpec
 from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, parse, start_line
@@ -59,6 +65,8 @@ _OPERATORS = {
 _QUESTION_PARENTS = {"ternary_expression", "navigation_expression", "call_expression"}
 _WHERE_PARENTS = {"for_statement", "catch_block"}
 _PROPERTY_BODIES = {"computed_property", "willset_didset_block"}
+# How the mangled name of a closure or an observer ends.
+_BLOCK_NAME = re.compile(r"(?:fU\d*_|v[wW]Z?)$")
 
 
 def _blank(text: str) -> str:
@@ -206,6 +214,34 @@ def _property_name(data: bytes, node) -> str | None:
     return None
 
 
+def _outermost_closures(node):
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if current.type == "lambda_literal":
+            yield current
+        else:
+            stack.extend(current.children)
+
+
+def _blocks(node) -> tuple[tuple[int, int], ...]:
+    """The lines of each closure in a property's value, and of each observer beside one.
+
+    A closure inside another is part of its code.
+    """
+
+    if node.type != "property_declaration":
+        return ()
+    values = (child for index, child in enumerate(node.children) if node.field_name_for_child(index) == "value")
+    closures = [closure for value in values for closure in _outermost_closures(value)]
+    if not closures:
+        return ()
+    observers = nodes_of_type(node, "willset_clause", "didset_clause", outside={"lambda_literal"})
+    # An observer's brace can be on the line after its name.
+    spans = [(closure, closure) for closure in closures] + [(child_of_type(it, "{") or it, it) for it in observers]
+    return tuple(sorted((start_line(opening), end_line(block)) for opening, block in spans))
+
+
 def _function_name(data: bytes, node) -> str | None:
     kind = node.type
     if kind == "function_declaration":
@@ -241,6 +277,7 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
                     start_line=start_line(node),
                     end_line=end_line(node),
                     path=path,
+                    blocks=_blocks(node),
                 )
             )
             continue
@@ -272,6 +309,6 @@ SPEC = LanguageSpec(
     skips=_skips,
     functions=_functions,
     reports="Xcode derived data or a swift test export",
-    lookup=BY_FILE_LINES,
+    lookup=by_file_lines_and_blocks(lambda name: _BLOCK_NAME.search(name) is not None),
     prunes=_TOOL_FOLDERS,
 )

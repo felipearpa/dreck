@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from dreck.coverage import Coverage, Reports, load
+from dreck.coverage import Coverage, Reports, Untold, load
 from dreck.crap import score_of
 from dreck.discover import spec_of
 from dreck.model import Function, Score
@@ -93,12 +93,14 @@ def _uncovered(reports: Reports, functions: list[Function], unchanged: _Unchange
 def _percent(reports: Reports, function: Function, uncovered: set[LanguageSpec]) -> float | None:
     """0% for a function the reports leave out, so it sorts with the other scores
     instead of sinking among the unscored; None when they do not cover its language,
-    or when the function is `named_by_lambdas`, since leaving it out tells nothing."""
+    or cannot tell whether the function ran."""
 
     if _spec(function) in uncovered:
         return None
     percent = _spec(function).lookup.percent(reports, function)
-    return 0.0 if percent is None and not function.named_by_lambdas else percent
+    if percent is Untold.CANNOT_TELL:
+        return None
+    return 0.0 if percent is None else percent
 
 
 def _holds_any(reports: Reports, functions: list[Function], unchanged: _UnchangedFiles) -> bool:

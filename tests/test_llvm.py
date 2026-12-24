@@ -164,7 +164,7 @@ def test_given_profiles_when_converting_then_each_is_read_against_the_bundles_an
     calls, profile, products = _llvm_cov_calls(tmp_path, monkeypatch, {})
     assert calls == [
         [
-            "xcrun", "llvm-cov", "export", "-format=lcov", "-skip-functions",
+            "xcrun", "llvm-cov", "export", "-format=lcov",
             "-instr-profile", str(profile),
             str(products / "FeatureTests.xctest" / "FeatureTests"), "-arch=arm64",
             "-object", str(products / "Shop.app" / "Shop"), "-arch=arm64",
