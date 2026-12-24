@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from dreck.cli import run
-from helpers import commit_all, scores, write
+from helpers import commit_all, git, scores, write
 
 CHOOSE = """\
 package demo
@@ -390,6 +390,24 @@ def test_given_an_unchanged_file_with_parse_errors_when_running_narrowed_then_it
     captured = capsys.readouterr()
     assert scores(captured.out) == {("extra", 1): ("0.0%", "6.0")}
     assert len(captured.err.splitlines()) == 1
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file chmod 000 denies")
+def test_given_an_unchanged_file_that_cannot_be_read_when_running_narrowed_then_it_is_neither_named_nor_counted(tmp_path, capsys, monkeypatch):
+    # Asked before `Orders.kt`, the file the report holds.
+    write(tmp_path, "Locked.kt", "fun locked() {}\n")
+    report = untested_beside_tested(tmp_path, "kotlin")
+    # git takes a file it cannot read for a changed one unless told otherwise.
+    git(tmp_path, "update-index", "--assume-unchanged", "Locked.kt")
+    (tmp_path / "Locked.kt").chmod(0)
+    monkeypatch.chdir(tmp_path)
+
+    assert run(["--changed", "--coverage-report", report]) == 0
+
+    captured = capsys.readouterr()
+    assert scores(captured.out) == {("extra", 1): ("0.0%", "6.0")}
+    assert len(captured.err.splitlines()) == 1
+    assert summary(captured.err) == "dreck: 1 file scanned, 1 function, 0 files with parse errors, <time>"
 
 
 def test_given_a_changed_file_without_functions_and_a_report_of_another_project_when_running_narrowed_then_it_is_still_named(tmp_path, capsys, monkeypatch):
