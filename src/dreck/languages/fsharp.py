@@ -21,7 +21,8 @@ functions, are not functions. In a block that no function contains, such as a
 local variable, even when it is a lambda. A `let` with arguments whose name
 starts with a capital letter is read as a union case pattern, not a function.
 A value's coverage is that of the methods the compiler makes for the functions
-in it, a `let` function included, not of the code that creates it.
+in it, a `let` function included, not of the code that creates it. Each
+outermost function counts, and each member of an object expression in none.
 A `let` that is not a function, there or in a module, leaves the named
 functions and the object expressions' members in it with no function around
 them, so each is a function itself.
@@ -38,7 +39,7 @@ from dreck.coverage import by_file_lines_and_methods
 from dreck.methods import Method, Origin
 from dreck.model import Block, Function
 from dreck.spec import LanguageSpec
-from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, parse, start_line
+from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, outermost, parse, start_line
 
 _DECISIONS = {
     "if_expression",
@@ -258,24 +259,28 @@ def _is_compiled_apart(node) -> bool:
     return node.type == "ce_expression" or (node.type == "prefixed_expression" and child_of_type(node, "lazy") is not None)
 
 
-def _blocks(data: bytes, value) -> tuple[tuple[Block, ...], frozenset[int]]:
-    """The functions in a value, at any depth, and the lines with code that is
-    compiled apart and in none of them. The line a function opens on, in such
-    code, is one: that code creates it there."""
+def _held(data: bytes, value) -> dict[str, tuple[Block, ...] | frozenset[int]]:
+    """What a value holds, by the field of `Function` it goes in: the functions in it,
+    at any depth; the members of each object expression that is in none of them; and
+    the lines with code that is compiled apart and in none of them. The line a
+    function opens on, in such code, is one: that code creates it there."""
 
     blocks: list[Block] = []
+    members: list[Block] = []
     shared: set[int] = set()
     stack = [(value, False, False)]
     while stack:
         node, inside, apart = stack.pop()
         own = list(_own_blocks(data, node))
         blocks.extend(own)
+        if node.type == "object_expression" and not inside:
+            members.extend(Block(start_line(it), _code_end(it)) for it in outermost(node, "member_defn"))
         apart = not inside and (apart or _is_compiled_apart(node))
         if apart and (own or (not node.children and node.type not in _CLOSERS)):
             shared.add(start_line(node))
         inside = inside or bool(own)
         stack.extend((child, inside, apart) for child in reversed(_code(node.children)))
-    return tuple(blocks), frozenset(shared)
+    return {"blocks": tuple(blocks), "members": tuple(members), "shared_lines": frozenset(shared)}
 
 
 def _is_just_a_lambda(body) -> bool:
@@ -321,8 +326,7 @@ class _Reader:
             if function is not None:
                 self.add(function, start, body, body)
             elif value is not None:
-                blocks, shared = _blocks(self.data, body)
-                self.add(value, start, body, body, blocks=blocks, shared_lines=shared, is_just_a_lambda=_is_just_a_lambda(body))
+                self.add(value, start, body, body, is_just_a_lambda=_is_just_a_lambda(body), **_held(self.data, body))
             else:
                 unread.append(body)
         return unread

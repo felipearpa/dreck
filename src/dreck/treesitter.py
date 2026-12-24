@@ -60,6 +60,18 @@ def nodes_of_type(node, *types: str, outside=()):
     return (found for found in _descendants(node, outside) if found.type in types)
 
 
+def outermost(node, *types: str):
+    """The nodes of one of `types`, `node` included, that lie in no other of them, in source order."""
+
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if current.type in types:
+            yield current
+        else:
+            stack.extend(reversed(current.children))
+
+
 def complexity(node, is_decision) -> int:
     """McCabe complexity of `node`: 1 plus each decision in the subtree."""
 

@@ -33,7 +33,7 @@ from pathlib import PurePosixPath
 from dreck.coverage import by_file_lines_and_blocks
 from dreck.model import Block, Function
 from dreck.spec import LanguageSpec
-from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, parse, start_line
+from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, outermost, parse, start_line
 
 # The grammar rejects the empty tuple as an argument, `.success(())`.
 _EMPTY_TUPLE_ARGUMENT = "(())"
@@ -214,16 +214,6 @@ def _property_name(data: bytes, node) -> str | None:
     return None
 
 
-def _outermost_closures(node):
-    stack = [node]
-    while stack:
-        current = stack.pop()
-        if current.type == "lambda_literal":
-            yield current
-        else:
-            stack.extend(current.children)
-
-
 def _blocks(node) -> tuple[Block, ...]:
     """The lines of each closure in a property's value, and of each observer beside one.
 
@@ -233,7 +223,7 @@ def _blocks(node) -> tuple[Block, ...]:
     if node.type != "property_declaration":
         return ()
     values = (child for index, child in enumerate(node.children) if node.field_name_for_child(index) == "value")
-    closures = [closure for value in values for closure in _outermost_closures(value)]
+    closures = [closure for value in values for closure in outermost(value, "lambda_literal")]
     if not closures:
         return ()
     observers = nodes_of_type(node, "willset_clause", "didset_clause", outside={"lambda_literal"})

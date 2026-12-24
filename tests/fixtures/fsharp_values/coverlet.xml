@@ -14,7 +14,7 @@
 						</method>
 						<method name="hold" signature="(Microsoft.FSharp.Core.FSharpFunc`2&lt;System.Int32,System.Int32&gt;)">
 							<lines>
-								<line number="6" hits="45" branch="False" />
+								<line number="6" hits="55" branch="False" />
 							</lines>
 						</method>
 						<method name="pick" signature="(System.Int32,Microsoft.FSharp.Core.FSharpFunc`2&lt;System.Int32,System.Int32&gt;,Microsoft.FSharp.Core.FSharpFunc`2&lt;System.Int32,System.Int32&gt;)">
@@ -128,6 +128,36 @@
 						<method name="get_odd name" signature="(System.Int32)">
 							<lines>
 								<line number="343" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="keep" signature="(Microsoft.FSharp.Core.FSharpFunc`2&lt;System.Int32,Microsoft.FSharp.Core.Unit&gt;)">
+							<lines>
+								<line number="399" hits="4" branch="False" />
+							</lines>
+						</method>
+						<method name="asyncOf" signature="(System.Int32)">
+							<lines>
+								<line number="426" hits="16" branch="False" />
+							</lines>
+						</method>
+						<method name="taskOf" signature="(System.Int32)">
+							<lines>
+								<line number="427" hits="6" branch="False" />
+							</lines>
+						</method>
+						<method name="wrap" signature="(Microsoft.FSharp.Core.FSharpFunc`2&lt;System.Int32,a&gt;)">
+							<lines>
+								<line number="428" hits="3" branch="False" />
+							</lines>
+						</method>
+						<method name="asyncStepsFunction" signature="(System.Int32)">
+							<lines>
+								<line number="443" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="taskStepsFunction" signature="(System.Int32)">
+							<lines>
+								<line number="466" hits="1" branch="False" />
 							</lines>
 						</method>
 					</methods>
@@ -1015,6 +1045,358 @@
 						</method>
 					</methods>
 				</class>
+				<class name="Demo.Values/besideNever@362" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="363" hits="3" branch="True" condition-coverage="100% (2/2)" />
+								<line number="364" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideNever@365-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="366" hits="0" branch="False" />
+								<line number="367" hits="0" branch="False" />
+								<line number="368" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideThrew@371" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="372" hits="3" branch="True" condition-coverage="100% (2/2)" />
+								<line number="373" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideThrew@374-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="375" hits="1" branch="False" />
+								<line number="376" hits="0" branch="False" />
+								<line number="377" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideCaught@380" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="381" hits="3" branch="True" condition-coverage="100% (2/2)" />
+								<line number="382" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideCaught@383-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="384" hits="1" branch="False" />
+								<line number="385" hits="1" branch="False" />
+								<line number="386" hits="0" branch="False" />
+								<line number="387" hits="0" branch="False" />
+								<line number="388" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideRan@391" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="392" hits="3" branch="True" condition-coverage="100% (2/2)" />
+								<line number="393" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideRan@394-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="395" hits="1" branch="False" />
+								<line number="396" hits="1" branch="False" />
+								<line number="397" hits="2" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideEmptyNever@402" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="403" hits="3" branch="True" condition-coverage="100% (2/2)" />
+								<line number="404" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideEmptyNever@405-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="406" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideEmptyRan@410" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="411" hits="3" branch="True" condition-coverage="100% (2/2)" />
+								<line number="412" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/besideEmptyRan@413-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="414" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/inner@420-3" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="421" hits="0" branch="False" />
+								<line number="422" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/nestedIfRan@418" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="419" hits="1" branch="False" />
+								<line number="420" hits="1" branch="False" />
+								<line number="423" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="424" hits="2" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/asyncStepsRan@436-4" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="436" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="437" hits="1" branch="False" />
+								<line number="439" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/asyncStepsRan@435-3" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="435" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/asyncStepsRan@434-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="434" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/asyncStepsRan@436-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="433" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/asyncStepsRan@431" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="432" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/taskStepsRan@455-1" filename="Values.fs">
+					<methods>
+						<method name="MoveNext" signature="()">
+							<lines>
+								<line number="456" hits="1" branch="True" condition-coverage="28.57% (4/14)" />
+								<line number="457" hits="1" branch="True" condition-coverage="33.33% (2/6)" />
+								<line number="458" hits="1" branch="True" condition-coverage="33.33% (2/6)" />
+								<line number="459" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="460" hits="1" branch="False" />
+								<line number="462" hits="0" branch="True" condition-coverage="50% (5/10)" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/taskStepsRan@454" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="455" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/storeLoadRan@482" filename="Values.fs">
+					<methods>
+						<method name="Demo.Values.IStore.Load" signature="(System.Int32)">
+							<lines>
+								<line number="483" hits="4" branch="True" condition-coverage="100% (2/2)" />
+							</lines>
+						</method>
+						<method name="Demo.Values.IStore.Save" signature="(System.Int32)">
+							<lines>
+								<line number="486" hits="0" branch="False" />
+								<line number="487" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="Demo.Values.IStore.Drop" signature="(System.Int32)">
+							<lines>
+								<line number="490" hits="0" branch="False" />
+								<line number="491" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/storeLoadNever@494" filename="Values.fs">
+					<methods>
+						<method name="Demo.Values.IStore.Load" signature="(System.Int32)">
+							<lines>
+								<line number="495" hits="0" branch="True" condition-coverage="0% (0/2)" />
+							</lines>
+						</method>
+						<method name="Demo.Values.IStore.Save" signature="(System.Int32)">
+							<lines>
+								<line number="498" hits="1" branch="False" />
+								<line number="499" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="Demo.Values.IStore.Drop" signature="(System.Int32)">
+							<lines>
+								<line number="502" hits="1" branch="False" />
+								<line number="503" hits="2" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/stepsWorkRan@516-3" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="516" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="517" hits="1" branch="False" />
+								<line number="519" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/stepsWorkRan@514-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="514" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/stepsWorkRan@516-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="513" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/stepsWorkRan@524-8" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="525" hits="0" branch="False" />
+								<line number="526" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/stepsWorkRan@510" filename="Values.fs">
+					<methods>
+						<method name="Demo.Values.ISteps.Work" signature="(System.Int32)">
+							<lines>
+								<line number="512" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="Demo.Values.ISteps.Each" signature="(Microsoft.FSharp.Collections.FSharpList`1&lt;System.Int32&gt;)">
+							<lines>
+								<line number="523" hits="0" branch="False" />
+								<line number="524" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="System.IDisposable.Dispose" signature="()">
+							<lines>
+								<line number="529" hits="0" branch="False" />
+								<line number="530" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/storeInFunctionRan@534-1" filename="Values.fs">
+					<methods>
+						<method name="Demo.Values.IStore.Load" signature="(System.Int32)">
+							<lines>
+								<line number="535" hits="4" branch="True" condition-coverage="100% (2/2)" />
+							</lines>
+						</method>
+						<method name="Demo.Values.IStore.Save" signature="(System.Int32)">
+							<lines>
+								<line number="538" hits="0" branch="False" />
+								<line number="539" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="Demo.Values.IStore.Drop" signature="(System.Int32)">
+							<lines>
+								<line number="542" hits="0" branch="False" />
+								<line number="543" hits="2" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/storeInFunctionRan@533" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="534" hits="2" branch="False" />
+								<line number="536" hits="2" branch="False" />
+								<line number="537" hits="2" branch="False" />
+								<line number="540" hits="2" branch="False" />
+								<line number="541" hits="2" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
 				<class name="Demo.Values/asyncInside@163-1" filename="Values.fs">
 					<methods>
 						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
@@ -1029,6 +1411,58 @@
 						<method name="Invoke" signature="(System.Int32)">
 							<lines>
 								<line number="164" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/asyncStepsFunction@447-3" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="447" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="448" hits="1" branch="False" />
+								<line number="450" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/asyncStepsFunction@446-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="446" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/asyncStepsFunction@445-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(System.Int32)">
+							<lines>
+								<line number="445" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/asyncStepsFunction@447" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="444" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values/taskStepsFunction@466" filename="Values.fs">
+					<methods>
+						<method name="MoveNext" signature="()">
+							<lines>
+								<line number="467" hits="1" branch="True" condition-coverage="28.57% (4/14)" />
+								<line number="468" hits="1" branch="True" condition-coverage="33.33% (2/6)" />
+								<line number="469" hits="1" branch="True" condition-coverage="33.33% (2/6)" />
+								<line number="470" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="471" hits="1" branch="False" />
+								<line number="473" hits="0" branch="True" condition-coverage="50% (5/10)" />
 							</lines>
 						</method>
 					</methods>
@@ -1107,6 +1541,60 @@
 								<line number="321" hits="1" branch="False" />
 								<line number="334" hits="1" branch="False" />
 								<line number="338" hits="1" branch="False" />
+								<line number="361" hits="1" branch="False" />
+								<line number="362" hits="1" branch="False" />
+								<line number="365" hits="1" branch="False" />
+								<line number="370" hits="1" branch="False" />
+								<line number="371" hits="1" branch="False" />
+								<line number="374" hits="1" branch="False" />
+								<line number="379" hits="1" branch="False" />
+								<line number="380" hits="1" branch="False" />
+								<line number="383" hits="1" branch="False" />
+								<line number="390" hits="1" branch="False" />
+								<line number="391" hits="1" branch="False" />
+								<line number="394" hits="1" branch="False" />
+								<line number="401" hits="1" branch="False" />
+								<line number="402" hits="1" branch="False" />
+								<line number="405" hits="1" branch="False" />
+								<line number="407" hits="1" branch="False" />
+								<line number="409" hits="1" branch="False" />
+								<line number="410" hits="1" branch="False" />
+								<line number="413" hits="1" branch="False" />
+								<line number="415" hits="1" branch="False" />
+								<line number="417" hits="1" branch="False" />
+								<line number="418" hits="1" branch="False" />
+								<line number="430" hits="1" branch="False" />
+								<line number="431" hits="1" branch="False" />
+								<line number="438" hits="1" branch="False" />
+								<line number="440" hits="1" branch="False" />
+								<line number="453" hits="1" branch="False" />
+								<line number="454" hits="1" branch="False" />
+								<line number="461" hits="1" branch="False" />
+								<line number="463" hits="1" branch="False" />
+								<line number="481" hits="1" branch="False" />
+								<line number="482" hits="1" branch="False" />
+								<line number="484" hits="1" branch="False" />
+								<line number="485" hits="1" branch="False" />
+								<line number="488" hits="1" branch="False" />
+								<line number="489" hits="1" branch="False" />
+								<line number="493" hits="1" branch="False" />
+								<line number="494" hits="1" branch="False" />
+								<line number="496" hits="1" branch="False" />
+								<line number="497" hits="1" branch="False" />
+								<line number="500" hits="1" branch="False" />
+								<line number="501" hits="1" branch="False" />
+								<line number="509" hits="1" branch="False" />
+								<line number="510" hits="1" branch="False" />
+								<line number="511" hits="1" branch="False" />
+								<line number="515" hits="1" branch="False" />
+								<line number="518" hits="1" branch="False" />
+								<line number="520" hits="1" branch="False" />
+								<line number="521" hits="1" branch="False" />
+								<line number="522" hits="1" branch="False" />
+								<line number="527" hits="1" branch="False" />
+								<line number="528" hits="1" branch="False" />
+								<line number="532" hits="1" branch="False" />
+								<line number="533" hits="1" branch="False" />
 							</lines>
 						</method>
 					</methods>

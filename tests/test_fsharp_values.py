@@ -35,6 +35,27 @@ with only the methods of `Values.fs` kept, under that name, and this test:
     List.iter run [ listRan[0]; (force listInAsyncRan)[0]; (force arrayInAsyncRan)[0]; (force recordInAsyncRan).Go; force functionInAsyncRan ]
     force functionInAsyncNever |> ignore
     List.iter run [ yieldInsideRan[0]; yieldInFunctionRan[0]; ``get_odd name`` ]
+    for value in [ besideNever; besideThrew; besideCaught; besideRan ] do
+        run value[0]
+        value[0] 2 |> ignore
+    for value in [ besideEmptyNever; besideEmptyRan ] do
+        value[0] 1
+        value[0] 2
+    try besideThrew[1] 1 |> ignore with _ -> ()
+    besideCaught[1] 2 |> ignore
+    besideRan[1] 2 |> ignore
+    besideEmptyRan[1] 1
+    run nestedIfRan
+    for steps in [ asyncStepsRan; asyncStepsFunction ] do
+        force (steps 5) |> ignore
+    for steps in [ taskStepsRan; taskStepsFunction ] do
+        (steps 5).Result |> ignore
+    for store in [ storeLoadRan; storeInFunctionRan 1 ] do
+        run store.Load
+        store.Load 2 |> ignore
+    run storeLoadNever.Save
+    run storeLoadNever.Drop
+    force (stepsWorkRan.Work 5) |> ignore
 """
 
 import re
@@ -136,8 +157,29 @@ EXPECTED = {
     "fieldDirectRan": ("100.0%", "100.0%"),
     "staticNever": ("0.0%", "-"),
     "staticRan": ("100.0%", "-"),
+    # A function without a branch beside one that went both ways: 2 outcomes, and one more by the share of its lines.
+    "besideNever": ("66.7%", "66.7%"),
+    # It threw on the first of its three lines. The Microsoft collector counts the lines of a block together.
+    "besideThrew": ("100.0%", "88.9%"),
+    # The three lines of its handler never ran.
+    "besideCaught": ("80.0%", "86.7%"),
+    "besideRan": ("100.0%", "100.0%"),
+    "besideEmptyNever": ("66.7%", "66.7%"),
+    "besideEmptyRan": ("100.0%", "-"),
+    # One function, whatever number of methods the compiler makes for it: it has the coverage of the ordinary one
+    # beside it, `…Function`. Coverlet counts the compiler's own branches in a `task`.
+    "nestedIfRan": ("50.0%", "50.0%"),
+    "asyncStepsRan": ("50.0%", "50.0%"),
+    "taskStepsRan": ("50.0%", "36.8%"),
+    # Each member of an object expression is a function: one went both ways, and the two others never ran; or the reverse.
+    "storeLoadRan": ("50.0%", "50.0%"),
+    "storeLoadNever": ("50.0%", "50.0%"),
+    # A member that ran an `if` one way, with its `async`, beside one with a lambda and one of another interface, which never ran.
+    "stepsWorkRan": ("25.0%", "25.0%"),
+    # The object is part of the function that makes it.
+    "storeInFunctionRan": ("100.0%", "100.0%"),
 }
-FUNCTIONS = {"one": "100.0%", "hold": "100.0%", "pick": "100.0%", "besideAsync": "100.0%", "besideLazy": "100.0%", "Fields": "100.0%", "Direct": "100.0%", "Statics": "50.0%"}
+FUNCTIONS = {"one": "100.0%", "hold": "100.0%", "pick": "100.0%", "keep": "100.0%", "asyncOf": "100.0%", "taskOf": "100.0%", "wrap": "100.0%", "asyncStepsFunction": "50.0%", "besideAsync": "100.0%", "besideLazy": "100.0%", "Fields": "100.0%", "Direct": "100.0%", "Statics": "50.0%"}
 
 
 @pytest.fixture
@@ -161,7 +203,7 @@ def printed(capsys, *args: str) -> dict[str, str]:
 def test_given_a_report_when_scoring_a_value_then_only_the_functions_in_it_count(project, capsys, tool, index):
     found = printed(capsys, "--coverage-report", f"{tool}.xml")
 
-    assert found == {name: told[index] for name, told in EXPECTED.items()} | FUNCTIONS
+    assert found == {name: told[index] for name, told in EXPECTED.items()} | FUNCTIONS | {"taskStepsFunction": found["taskStepsRan"]}
 
 
 @pytest.mark.parametrize("tool", ["microsoft", "coverlet"])
@@ -183,8 +225,8 @@ def test_given_reports_of_both_tools_when_scoring_then_the_one_that_tells_decide
 
     found = printed(capsys, "--coverage-report", "microsoft.xml", "--coverage-report", "coverlet.xml")
 
-    told = {name: microsoft if microsoft != "-" else coverlet for name, (microsoft, coverlet) in EXPECTED.items()}
-    assert found == told | FUNCTIONS | {"threeNever": "100.0%"}
+    told = {name: max(both, key=lambda share: -1 if share == "-" else float(share[:-1])) for name, both in EXPECTED.items()}
+    assert found == told | FUNCTIONS | {"taskStepsFunction": "36.8%", "threeNever": "100.0%"}
 
 
 @pytest.mark.parametrize("order", [("first.xml", "microsoft.xml"), ("microsoft.xml", "first.xml")])
@@ -197,6 +239,16 @@ def test_given_two_test_projects_when_scoring_then_a_function_either_ran_counts(
     found = printed(capsys, *(arg for name in order for arg in ("--coverage-report", name)))
 
     assert (found["lineNever"], found["lineIfNever"], found["lineRan"]) == ("100.0%", "0.0%", "100.0%")
+
+
+def test_given_a_member_the_report_leaves_out_when_scoring_then_the_others_decide(project, capsys):
+    # As one with `ExcludeFromCodeCoverage` is.
+    report = (project / "microsoft.xml").read_text(encoding="utf-8")
+    of_store = report.index("Demo.Values.storeLoadRan@")
+    before, after = report[:of_store], report[of_store:]
+    write(project, "left-out.xml", before + re.sub(r'(?s)<method [^>]*name="[^"]*Drop".*?</method>', "", after, count=1))
+
+    assert printed(capsys, "--coverage-report", "left-out.xml")["storeLoadRan"] == "66.7%"
 
 
 def test_given_a_file_the_report_leaves_out_when_scoring_then_only_its_values_print_a_dash(project, capsys):
@@ -267,6 +319,23 @@ def read(value: str) -> Function:
 )
 def test_given_a_value_when_reading_then_its_blocks_are_the_functions_in_it(value, blocks):
     assert [tuple(block) for block in read(value).blocks] == blocks
+
+
+OBJECT = "{ new A with\n        member _.Go x =\n            x // note\n      interface B with\n        member _.Dispose() = () }"
+
+
+@pytest.mark.parametrize(
+    ("value", "members"),
+    [
+        (f"let v =\n    {OBJECT}", [(5, 6), (8, 8)]),
+        (f"let v =\n    hold {OBJECT}", [(5, 6), (8, 8)]),
+        (f"let v = fun a ->\n    {OBJECT}", []),
+        ("let v =\n    { new A with\n        member _.Go() =\n            { new B with\n                member _.Go() = () } }", [(5, 7)]),
+        ("let v = fun a -> a", []),
+    ],
+)
+def test_given_a_value_when_reading_then_its_members_are_those_of_the_objects_in_no_function(value, members):
+    assert [(member.start, member.end) for member in read(value).members] == members
 
 
 @pytest.mark.parametrize(

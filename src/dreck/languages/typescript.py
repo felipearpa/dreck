@@ -13,6 +13,11 @@ The methods and fields of such a class are functions themselves, unless the
 value also contains a function outside it. Everything inside a function, bound
 to a name or not, stays part of it.
 
+A constant or field whose value contains a function is scored by the outermost
+functions in the value, the methods of a class or an object in it included: a
+report lists each on the line it opens on, which the code that creates it
+also runs.
+
 Node names are those of the tree-sitter-typescript and tree-sitter-javascript
 grammars shipped in tree-sitter-language-pack 1.25.2. A decorator above a
 method lies outside the method in TypeScript and inside it in JavaScript, where
@@ -24,9 +29,9 @@ import re
 from pathlib import PurePosixPath
 
 from dreck.coverage import BY_FILE_OUTCOMES_AND_CALLS
-from dreck.model import Function, Landmarks
+from dreck.model import Block, Function, Landmarks
 from dreck.spec import LanguageSpec
-from dreck.treesitter import complexity, end_line, node_text, nodes_of_type, parse, start_line
+from dreck.treesitter import complexity, end_line, node_text, nodes_of_type, outermost, parse, start_line
 
 _GRAMMARS = {
     ".ts": "typescript",
@@ -54,6 +59,8 @@ _OPERATORS = {"&&", "||", "??"}
 _DECLARATIONS = {"function_declaration", "generator_function_declaration"}
 _FUNCTION_VALUES = {"arrow_function", "function_expression", "generator_function"}
 _FUNCTIONS = _DECLARATIONS | _FUNCTION_VALUES | {"method_definition"}
+# What a constant or field that holds a function is scored by.
+_BLOCKS = _FUNCTION_VALUES | {"method_definition"}
 _FIELDS = {"public_field_definition", "field_definition"}
 _NAMESPACES = {"internal_module", "module"}
 # A parameter's default value is its `value` in TypeScript; anywhere else, and in JavaScript, it is a pattern.
@@ -91,7 +98,7 @@ def _holds_function(binding) -> bool:
     """
 
     value = binding.child_by_field_name("value")
-    return value is not None and any(nodes_of_type(value, "method_definition", *_FUNCTION_VALUES, outside={"class"}))
+    return value is not None and any(nodes_of_type(value, *_BLOCKS, outside={"class"}))
 
 
 def _is_function_constant(declarator) -> bool:
@@ -151,6 +158,21 @@ def _single_outcomes(data: bytes, node) -> tuple[int, ...]:
     return tuple(start_line(each) for each in found if _has_single_outcome(data, each))
 
 
+def _blocks(value) -> tuple[Block, ...]:
+    """The lines of each outermost function in the value of a constant or field, the methods of a class or an object in it included."""
+
+    return tuple(Block(start_line(block), end_line(block)) for block in outermost(value, *_BLOCKS))
+
+
+def _creation_branches(node) -> tuple[tuple[int, int], ...]:
+    """The first and last line of each branch of a constant or field outside the functions in it."""
+
+    found = nodes_of_type(node, *_DECISIONS, *_OPERATORS, "?.", outside=_BLOCKS)
+    # An operator is a token of its expression.
+    branches = (each.parent if each.type in _OPERATORS | {"?.", "optional_chain"} else each for each in found if _is_decision(each))
+    return tuple((start_line(branch), end_line(branch)) for branch in branches)
+
+
 def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     data, tree = parse(source, _GRAMMARS[PurePosixPath(path).suffix])
     # v8-to-istanbul skips an empty first line, and no other.
@@ -160,6 +182,9 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     while stack:
         node = stack.pop()
         if _is_function(node):
+            # Only a constant or a field has one.
+            value = node.child_by_field_name("value")
+            creation_branches = _creation_branches(node) if value else ()
             found.append(
                 Function(
                     name=node_text(data, _name(node)),
@@ -167,7 +192,9 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
                     start_line=start_line(node),
                     end_line=end_line(node),
                     path=path,
-                    landmarks=Landmarks(_plain_ifs(data, node), _single_outcomes(data, node), file_start),
+                    landmarks=Landmarks(_plain_ifs(data, node), _single_outcomes(data, node), file_start, creation_branches),
+                    blocks=_blocks(value) if value else (),
+                    is_just_a_lambda=value is not None and value.type in _FUNCTION_VALUES,
                 )
             )
             continue

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import NamedTuple
 
-from dreck.lines import Lines, Method, percent_of
+from dreck.lines import Lines, Method, added, outcomes_or_lines_percent, sum_within
 from dreck.model import Block, Function
 
 
@@ -42,6 +42,17 @@ def _block_of(blocks: tuple[Block, ...], line: int, lines: Lines) -> Block | Non
     return min(holding, key=lambda block: block.end - block.start, default=None)
 
 
+def _part_of(function: Function, block: Block, lines: Lines) -> Block:
+    """The function of the value that a method made for `block` is part of: the member that
+    holds its lines, or else the block that holds `block` and is in no other, by their lines."""
+
+    for member in function.members:
+        if all(member.start <= number <= member.end for number in lines):
+            return member
+    holding = [each for each in function.blocks if each.start <= block.start and block.end <= each.end]
+    return max(holding, key=lambda each: each.end - each.start)
+
+
 def _never_ran(lines: Lines) -> Lines:
     found = Lines()
     found.update((number, (0, total)) for number, (_covered, total) in lines.items())
@@ -64,10 +75,13 @@ def _told(block: Block, lines: Lines) -> Lines | None:
 
 
 def _share(record: Lines, function: Function, own_counts: bool, origins: Origins) -> float | None:
-    """The coverage of the methods made for the function's blocks, added up; None when there are none or they cannot tell."""
+    """The coverage of the methods made for the function's blocks; None when there are none or they cannot tell.
+
+    Those made for one outermost block, or one member of an object, and for what is inside it count together, as one function.
+    """
 
     unlisted = set(function.blocks)
-    found: list[Lines | None] = []
+    found: dict[Block, list[Lines]] = {}
     is_doubtful = False
     for method, lines in record.methods.items():
         origin = origins(function, method) if method.own_counts == own_counts else None
@@ -77,13 +91,18 @@ def _share(record: Lines, function: Function, own_counts: bool, origins: Origins
         unlisted.discard(block)
         # Such a method may be made for the code around or beside the block.
         is_doubtful = is_doubtful or not function.shared_lines.isdisjoint(lines)
-        found.append(lines if own_counts or origin.is_value else _told(block, lines))
-    if not found or None in found or (is_doubtful and any(map(_ran, found))):
+        told = lines if own_counts or origin.is_value else _told(block, lines)
+        if told is None:
+            return None
+        found.setdefault(_part_of(function, block, lines), []).append(told)
+    if not found or (is_doubtful and any(_ran(lines) for made in found.values() for lines in made)):
         return None
     # Where each method has its own counts, a block without one was compiled into the code around it.
     if not own_counts and any(not _is_unreached(record, (block,)) for block in unlisted):
         return None
-    return percent_of(found, function)
+    outcomes = {block: added(sum_within(lines.branches, function) for lines in made) for block, made in found.items()}
+    branchless = [added(sum_within(lines, function) for lines in made) for block, made in found.items() if not outcomes[block][1]]
+    return outcomes_or_lines_percent(added(outcomes.values()), branchless)
 
 
 def methods_percent(record: Lines, function: Function, origins: Origins) -> float | None:

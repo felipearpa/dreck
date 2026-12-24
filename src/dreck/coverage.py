@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import sys
 import xml.etree.ElementTree as ET
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
@@ -19,7 +20,7 @@ from typing import NamedTuple
 from urllib.parse import unquote
 
 from dreck import llvm
-from dreck.lcov import Record, outcomes_percent, read_lcov
+from dreck.lcov import Record, Tool, add_call, outcomes_percent, read_lcov, value_percent
 from dreck.lines import Call, Lines, Method, blocks_percent, percent
 from dreck.methods import Origins, methods_percent
 from dreck.model import Function
@@ -53,7 +54,7 @@ class Reports:
     methods: dict[str, list[JvmMethod]] = field(default_factory=dict)
     lcov: dict[str, Record] = field(default_factory=dict)
     counts: llvm.Counts = field(default_factory=dict)
-    cobertura: dict[str, Lines] = field(default_factory=dict)
+    cobertura: dict[str, Record] = field(default_factory=dict)
     sources: list[tuple[str, ...]] = field(default_factory=list)
     _keys: dict[str, str | None] = field(default_factory=dict, repr=False, compare=False)
 
@@ -66,13 +67,19 @@ class Reports:
         for path, counts in other.counts.items():
             self.counts.setdefault(path, llvm.FileCounts()).add(counts)
         for path, record in other.cobertura.items():
-            into = self.cobertura.setdefault(path, Lines())
+            into = self.cobertura.setdefault(path, Record())
             _merge(into, record)
             for method, lines in record.methods.items():
                 _merge(into.methods.setdefault(method, Lines()), lines)
+            calls = Counter({(name, line): count for name, line, count in into.calls})
+            for name, line, count in record.calls:
+                calls[name, line] += count
+            into.calls = [Call(name, line, count) for (name, line), count in calls.items()]
+            if record.tool is Tool.UNSPLIT_V8:
+                into.tool = record.tool
 
     @cached_property
-    def files(self) -> dict[str, Lines]:
+    def files(self) -> dict[str, Record]:
         """Every file's lines, read once every report is added.
 
         LLVM counts, keyed by absolute path, replace an LCOV record keyed by
@@ -82,7 +89,7 @@ class Reports:
 
         found = dict(self.lcov)
         for path in sorted(self.counts):
-            record = Lines()
+            record = Record()
             for number in sorted(self.counts[path]):
                 record[number] = (1 if self.counts[path][number] > 0 else 0, 1)
             record.calls = [Call(name, line, count) for (name, line), count in self.counts[path].calls.items()]
@@ -90,7 +97,7 @@ class Reports:
         found.update(self.cobertura)
         return found
 
-    def record(self, path: str) -> Lines | None:
+    def record(self, path: str) -> Record | None:
         """The lines of the source file at `path`, as the report prints it."""
 
         if path not in self._keys:
@@ -289,12 +296,14 @@ def _lines_percent(reports: Reports, function: Function) -> float | None:
     return None if record is None else record.percent(function)
 
 
-def _outcomes_percent(reports: Reports, function: Function) -> float | None:
+def _outcomes_percent(reports: Reports, function: Function) -> float | Untold | None:
     record = reports.record(function.path)
-    if isinstance(record, Record):
+    if record is None:
+        return None
+    if not function.blocks:
         return outcomes_percent(record, function)
-    # The other formats list no calls, and do not say which outcomes belong to one branch.
-    return None if record is None else record.percent(function)
+    told = value_percent(record, function)
+    return Untold.CANNOT_TELL if told is None else told
 
 
 BY_FILE_LINES = Lookup(
@@ -302,7 +311,8 @@ BY_FILE_LINES = Lookup(
     percent=_lines_percent,
     may_hold=lambda reports, path: reports.record(path) is not None,
 )
-# For a language whose LCOV writers may give a branch one outcome only, and list each function's calls.
+# For a language whose LCOV writers may give a branch one outcome only, and list each function's calls. A function with
+# `blocks` is scored by the code in them. One in a file the reports leave out scores 0%: such a file was never loaded.
 BY_FILE_OUTCOMES_AND_CALLS = replace(BY_FILE_LINES, percent=_outcomes_percent)
 
 
@@ -415,14 +425,20 @@ def _read_line(line) -> tuple[int, int, tuple[int, int] | None]:
     return int(line.get("number") or "0"), 1 if int(line.get("hits") or "0") > 0 else 0, _condition_coverage(line)
 
 
-def _read_methods(class_node, record: Lines, own_counts: bool) -> None:
+def _read_methods(class_node, record: Record, own_counts: bool) -> None:
+    """The lines of each method, or its calls when the report gives them, with its first line, as Istanbul's does."""
+
     for node in class_node.iterfind("methods/method"):
+        opening, hits = node.find("lines/line"), node.get("hits")
+        if opening is not None and hits is not None:
+            add_call(record, node.get("name", ""), int(opening.get("number") or "0"), int(hits))
+            continue
         method = Method(class_node.get("name", ""), node.get("name", ""), node.get("signature", ""), own_counts)
         for line in node.iter("line"):
             _merge_line(record.methods.setdefault(method, Lines()), *_read_line(line))
 
 
-def read_cobertura(text: str, root: Path) -> tuple[dict[str, Lines], bool]:
+def read_cobertura(text: str, root: Path) -> tuple[dict[str, Record], bool]:
     """Files keyed by their path relative to `root`, classes that name one file
     merged, and whether a branch line that ran has no `condition-coverage`.
 
@@ -433,7 +449,7 @@ def read_cobertura(text: str, root: Path) -> tuple[dict[str, Lines], bool]:
     that value on lines more than one project reached.
     """
 
-    found: dict[str, Lines] = {}
+    found: dict[str, Record] = {}
     lacking = False
     tree = ET.fromstring(text.lstrip("\ufeff"))
     own_counts = tree.find("sources") is None
@@ -441,13 +457,18 @@ def read_cobertura(text: str, root: Path) -> tuple[dict[str, Lines], bool]:
         key = _cobertura_key(class_node.get("filename", ""), root)
         if key is None:
             continue
-        record = found.setdefault(key, Lines())
+        record = found.setdefault(key, Record())
         for line in class_node.iter("line"):
             number, covered, branch = _read_line(line)
             if branch is None and covered and line.get("branch", "").lower() == "true":
                 lacking = True
             _merge_line(record, number, covered, branch)
         _read_methods(class_node, record, own_counts)
+    for record in found.values():
+        # V8 counts every line of a file, as Istanbul does when each has a statement, but lists no function without a name.
+        lists_unnamed = any(call.name.startswith("(anonymous_") for call in record.calls)
+        if record.branches and len(record) >= max(record) and not lists_unnamed:
+            record.tool = Tool.UNSPLIT_V8
     return found, lacking
 
 

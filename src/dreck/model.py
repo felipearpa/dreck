@@ -14,12 +14,15 @@ class Landmarks:
     When a line is in both, as when a default value starts on the line of a
     plain `if`, and the report gives a branch there a single outcome, no
     branch of a single outcome counts in the function. `file_start` is the
-    line where a report puts the file's own branch.
+    line where a report puts the file's own branch. `creation_branches` are
+    the first and last line of each branch in the code that creates a value,
+    outside its `blocks`.
     """
 
     plain_ifs: tuple[int, ...] = ()
     single_outcomes: tuple[int, ...] = ()
     file_start: int = 1
+    creation_branches: tuple[tuple[int, int], ...] = ()
 
 
 class Block(NamedTuple):
@@ -46,10 +49,11 @@ class Function:
     `named_by_lambdas` is True, says that one of those lambdas has code on the
     line that creates it: a report that counts by line says that code ran as
     soon as the lambda is created. `blocks` are the pieces of
-    code in a property that a report lists as functions of their own; with a
+    code in a property or value that a report lists as functions of their own; with a
     lookup that reads them, they alone decide its coverage. Empty for any
     other function. `shared_lines` are those that also hold code a report lists
-    under the same kind of name, though it is no block. `is_just_a_lambda` is
+    under the same kind of name, though it is no block. `members` are the methods of
+    the objects in a value, each a function of its own though one block holds them. `is_just_a_lambda` is
     True for a value that is its first block, with nothing around it.
     """
 
@@ -64,6 +68,7 @@ class Function:
     shares_creation_line: bool = False
     blocks: tuple[Block, ...] = ()
     shared_lines: frozenset[int] = frozenset()
+    members: tuple[Block, ...] = ()
     is_just_a_lambda: bool = False
 
 

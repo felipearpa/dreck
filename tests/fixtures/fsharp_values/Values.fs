@@ -357,3 +357,187 @@ type Box() =
     member _.Fields = [ fieldNever; fieldRan; fieldThreeNever ]
     member _.Direct = fieldDirectRan 1
     static member Statics = [ staticNever; staticRan ]
+
+let besideNever =
+    [ hold (fun x ->
+          if x > 1 then 1
+          else 2)
+      hold (fun x ->
+          let y = 10 / (x - 1)
+          let z = y + 1
+          z) ]
+
+let besideThrew =
+    [ hold (fun x ->
+          if x > 1 then 1
+          else 2)
+      hold (fun x ->
+          let y = 10 / (x - 1)
+          let z = y + 1
+          z) ]
+
+let besideCaught =
+    [ hold (fun x ->
+          if x > 1 then 1
+          else 2)
+      hold (fun x ->
+          try
+              10 / x
+          with _ ->
+              printfn "none"
+              0) ]
+
+let besideRan =
+    [ hold (fun x ->
+          if x > 1 then 1
+          else 2)
+      hold (fun x ->
+          let y = 10 / (x - 1)
+          let z = y + 1
+          z) ]
+
+let keep (f: int -> unit) = f
+
+let besideEmptyNever =
+    [ keep (fun x ->
+          if x > 1 then ()
+          else ignore 2)
+      keep (fun _ ->
+          ()
+      ) ]
+
+let besideEmptyRan =
+    [ keep (fun x ->
+          if x > 1 then ()
+          else ignore 2)
+      keep (fun _ ->
+          ()
+      ) ]
+
+let nestedIfRan =
+    hold (fun x ->
+        let inner =
+            hold (fun y ->
+                let z = y + 1
+                z)
+        if x > 1 then inner 1
+        else 2)
+
+let asyncOf (n: int) = async { return n }
+let taskOf (n: int) = Threading.Tasks.Task.FromResult n
+let wrap (f: int -> 'a) = f
+
+let asyncStepsRan =
+    wrap (fun n ->
+        async {
+            let! a = asyncOf n
+            let! b = asyncOf a
+            let! c = asyncOf b
+            if c > 1 then
+                return 1
+            else
+                return 2
+        })
+
+let asyncStepsFunction n =
+    async {
+        let! a = asyncOf n
+        let! b = asyncOf a
+        let! c = asyncOf b
+        if c > 1 then
+            return 1
+        else
+            return 2
+    }
+
+let taskStepsRan =
+    wrap (fun n ->
+        task {
+            let! a = taskOf n
+            let! b = taskOf a
+            let! c = taskOf b
+            if c > 1 then
+                return 1
+            else
+                return 2
+        })
+
+let taskStepsFunction n =
+    task {
+        let! a = taskOf n
+        let! b = taskOf a
+        let! c = taskOf b
+        if c > 1 then
+            return 1
+        else
+            return 2
+    }
+
+type IStore =
+    abstract Load: int -> int
+    abstract Save: int -> int
+    abstract Drop: int -> int
+
+let storeLoadRan =
+    { new IStore with
+        member _.Load n = if n > 1 then 1 else 2
+
+        member _.Save n =
+            let next = n + 1
+            next * 2
+
+        member _.Drop n =
+            let next = n + 1
+            next * 3 }
+
+let storeLoadNever =
+    { new IStore with
+        member _.Load n = if n > 1 then 1 else 2
+
+        member _.Save n =
+            let next = n + 1
+            next * 2
+
+        member _.Drop n =
+            let next = n + 1
+            next * 3 }
+
+type ISteps =
+    abstract Work: int -> Async<int>
+    abstract Each: int list -> int list
+
+let stepsWorkRan =
+    { new ISteps with
+        member _.Work n =
+            async {
+                let! a = asyncOf n
+                let! b = asyncOf a
+
+                if b > 1 then
+                    return 1
+                else
+                    return 2
+            }
+
+        member _.Each items =
+            items
+            |> List.map (fun item ->
+                let next = item + 1
+                next * 2)
+      interface IDisposable with
+        member _.Dispose() =
+            let n = one ()
+            ignore n }
+
+let storeInFunctionRan =
+    wrap (fun n ->
+        { new IStore with
+            member _.Load m = if m > n then 1 else 2
+
+            member _.Save m =
+                let next = m + n
+                next * 2
+
+            member _.Drop m =
+                let next = m + n
+                next * 3 })
