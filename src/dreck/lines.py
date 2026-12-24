@@ -7,9 +7,9 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from typing import NamedTuple
 
-from dreck.model import Block, Function
+from dreck.model import Block, Function, Held
 
-Counts = dict[int, tuple[int, int]]
+LineCounts = dict[int, tuple[int, int]]
 
 
 def percent(covered: int, total: int) -> float:
@@ -24,7 +24,7 @@ def added(counts: Iterable[tuple[int, int]]) -> tuple[int, int]:
     return covered, total
 
 
-def sum_within(counts: Counts, function: Function) -> tuple[int, int]:
+def sum_within(counts: LineCounts, function: Function) -> tuple[int, int]:
     """The counts on the function's lines, added up."""
 
     return added(counts[number] for number in range(function.start_line, function.end_line + 1) if number in counts)
@@ -71,7 +71,7 @@ class Lines(dict):
 
     def __init__(self):
         super().__init__()
-        self.branches: Counts = {}
+        self.branches: LineCounts = {}
         self.calls: list[Call] = []
         self.methods: dict[Method, Lines] = {}
 
@@ -107,11 +107,11 @@ def called_lines(lines: Lines, block: Block, was_called: bool) -> tuple[int, int
     return opening + sum(inside) if was_called else 0, opening + len(inside)
 
 
-def blocks_percent(lines: Lines, function: Function, is_block: Callable[[str], bool]) -> float | None:
-    """The share of the lines inside the function's `blocks` that ran; None when the report does not list every one.
+def blocks_percent(lines: Lines, held: Held, is_block: Callable[[str], bool]) -> float | None:
+    """The share of the lines inside a value's `blocks` that ran; None when the report does not list every one.
 
     `is_block` tells a listed block by its name. A line that lists fewer names
-    than the function opens blocks there leaves one out.
+    than the value opens blocks there leaves one out.
     """
 
     listed: dict[int, dict[str, int]] = {}
@@ -119,7 +119,7 @@ def blocks_percent(lines: Lines, function: Function, is_block: Callable[[str], b
         if is_block(call.name):
             names = listed.setdefault(call.line, {})
             names[call.name] = names.get(call.name, 0) + call.count
-    opened = Counter(block.start for block in function.blocks)
+    opened = Counter(block.start for block in held.blocks)
     if any(len(listed.get(start, {})) < count for start, count in opened.items()):
         return None
-    return percent(*added(called_lines(lines, block, any(listed[block.start].values())) for block in function.blocks))
+    return percent(*added(called_lines(lines, block, any(listed[block.start].values())) for block in held.blocks))

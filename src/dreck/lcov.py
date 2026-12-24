@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Collection
 from enum import Enum, auto
 
-from dreck.lines import Call, Counts, Lines, added, called_lines, outcomes_or_lines_percent, percent, ran_between, sum_within
+from dreck.lines import Call, LineCounts, Lines, added, called_lines, outcomes_or_lines_percent, percent, ran_between, sum_within
 from dreck.model import Block, Function, Landmarks
 
 
@@ -175,7 +175,7 @@ def _tells_plain_ifs(record: Record, landmarks: Landmarks, singles: Counter[int]
     return True
 
 
-def _outcomes(record: Record, landmarks: Landmarks, lines: Collection[int], reached: Collection[int]) -> Counts:
+def _outcomes(record: Record, landmarks: Landmarks, lines: Collection[int], reached: Collection[int]) -> LineCounts:
     """The outcomes of the branches on each of `lines` that has one, leaving out a branch of one outcome unless it is a plain `if`.
 
     A plain `if` counts as two: being skipped happened when its line ran more
@@ -185,7 +185,7 @@ def _outcomes(record: Record, landmarks: Landmarks, lines: Collection[int], reac
 
     singles = {line: [times for times, outcomes in record.outcomes.get(line, {}).values() if outcomes == 1] for line in lines}
     tells_plain_ifs = _tells_plain_ifs(record, landmarks, Counter({line: len(entered) for line, entered in singles.items()}))
-    found: Counts = {}
+    found: LineCounts = {}
     for line, entered in singles.items():
         happened, total = record.branches.get(line, (0, 0))
         happened -= sum(times > 0 for times in entered)
@@ -198,14 +198,14 @@ def _outcomes(record: Record, landmarks: Landmarks, lines: Collection[int], reac
     return found
 
 
-def _unlisted_ran(record: Record, function: Function, landmarks: Landmarks) -> bool:
+def _unlisted_ran(record: Record, function: Function) -> bool:
     """Whether V8 saw something run on the function's lines, in a record that may leave functions out."""
 
     if record.tool is not Tool.CONVERTED_V8:
         return False
     span = range(function.start_line, function.end_line + 1)
     ran = [line for line in span for times, _outcomes in record.outcomes.get(line, {}).values() if times]
-    return len(ran) > (landmarks.file_start in ran)
+    return len(ran) > (function.landmarks.file_start in ran)
 
 
 def outcomes_percent(record: Record, function: Function) -> float:
@@ -215,18 +215,17 @@ def outcomes_percent(record: Record, function: Function) -> float:
     A function with nothing recorded but its own call is empty, and ran.
     """
 
-    landmarks = function.landmarks or Landmarks()
     span = range(function.start_line, function.end_line + 1)
     calls = [call.count for call in record.calls if call.line in span]
-    if calls and not any(calls) and not _unlisted_ran(record, function, landmarks):
+    if calls and not any(calls) and not _unlisted_ran(record, function):
         return 0.0
     if len(calls) == 1 and not any(line in record or line in record.branches for line in span):
         return 100.0
-    covered, total = added(_outcomes(record, landmarks, span, span).values())
+    covered, total = added(_outcomes(record, function.landmarks, span, span).values())
     return percent(covered, total) if total else percent(*sum_within(record, function))
 
 
-def _was_called(record: Record, function: Function, landmarks: Landmarks, line: int) -> bool | None:
+def _was_called(record: Record, function: Function, line: int) -> bool | None:
     """Whether a function that opens on `line` in a value was called; None when the record does not tell.
 
     A converted V8 record leaves out a function without a name, but holds a
@@ -238,7 +237,7 @@ def _was_called(record: Record, function: Function, landmarks: Landmarks, line: 
 
     calls = [call.count for call in record.calls if call.line == line]
     # A value that is a function itself has a name.
-    is_named = bool(calls) and function.is_just_a_lambda
+    is_named = bool(calls) and function.held.is_just_a_lambda
     # Where nothing ran, no function was created.
     is_created = record.get(line, (1, 1))[0] > 0
     if record.tool is Tool.UNSPLIT_V8:
@@ -247,12 +246,12 @@ def _was_called(record: Record, function: Function, landmarks: Landmarks, line: 
         return True
     if record.lists_calls and record.tool is Tool.CONVERTED_V8 and not is_named:
         ran = sum(times > 0 for times, _outcomes in record.outcomes.get(line, {}).values()) - record.initializers[line]
-        if ran > 0 and any(first <= line <= last for first, last in landmarks.creation_branches):
+        if ran > 0 and any(first <= line <= last for first, last in function.held.creation_branches):
             return None
-        return None if ran == 1 and line == landmarks.file_start else ran > 0
+        return None if ran == 1 and line == function.landmarks.file_start else ran > 0
     if not is_created:
         return False
-    opened = [block for block in function.blocks if block.start == line]
+    opened = [block for block in function.held.blocks if block.start == line]
     if not record.calls:
         ran_inside = [ran_between(record, block) for block in opened]
         return True if True in ran_inside else None if None in ran_inside else False
@@ -267,7 +266,7 @@ def _own_lines(block: Block, opened: Collection[int]) -> set[int]:
 
 
 def value_percent(record: Record, function: Function) -> float | None:
-    """The coverage of the function's `blocks` alone, by their branches' outcomes
+    """The coverage of a value's `blocks` alone, by their branches' outcomes
     and the lines of those without a branch; None when the record does not tell whether one of them was called.
 
     None happened or ran in a block never called. On the first line of a
@@ -275,15 +274,15 @@ def value_percent(record: Record, function: Function) -> float | None:
     does not tell whose each one is.
     """
 
-    landmarks = function.landmarks or Landmarks()
-    called = {block.start: _was_called(record, function, landmarks, block.start) for block in function.blocks}
+    held = function.held
+    called = {block.start: _was_called(record, function, block.start) for block in held.blocks}
     if None in called.values():
         return None
-    creation = {first for first, _last in landmarks.creation_branches}
-    inside = {line for block in function.blocks for line in range(block.start, block.end + 1)} - creation
-    reached = {line for block in function.blocks if called[block.start] for line in range(block.start, block.end + 1)}
-    outcomes = {} if record.tool is Tool.UNSPLIT_V8 else _outcomes(record, landmarks, inside, reached)
-    branchless = [block for block in function.blocks if outcomes.keys().isdisjoint(_own_lines(block, called.keys()))]
+    creation = {first for first, _last in held.creation_branches}
+    inside = {line for block in held.blocks for line in range(block.start, block.end + 1)} - creation
+    reached = {line for block in held.blocks if called[block.start] for line in range(block.start, block.end + 1)}
+    outcomes = {} if record.tool is Tool.UNSPLIT_V8 else _outcomes(record, function.landmarks, inside, reached)
+    branchless = [block for block in held.blocks if outcomes.keys().isdisjoint(_own_lines(block, called.keys()))]
     return outcomes_or_lines_percent(
         added(outcomes.values()), [called_lines(record, block, called[block.start]) for block in branchless]
     )

@@ -23,7 +23,7 @@ from dreck import llvm
 from dreck.lcov import Record, Tool, add_call, outcomes_percent, read_lcov, value_percent
 from dreck.lines import Call, Lines, Method, blocks_percent, percent
 from dreck.methods import Origins, methods_percent
-from dreck.model import Function
+from dreck.model import Function, Lambdas
 from dreck.paths import display_path
 
 
@@ -44,14 +44,14 @@ class JvmMethod(NamedTuple):
 
 @dataclass
 class Reports:
-    """`methods` maps a JVM class (`pkg.Outer$Inner`) to its methods. `lcov` holds each LCOV record
+    """`jvm_methods` maps a JVM class (`pkg.Outer$Inner`) to its methods. `lcov` holds each LCOV record
     by the path it names; `counts` each file's line and call counts, by absolute path, from
     LLVM's coverage tools; `cobertura` each Cobertura file by its path relative
     to the current directory. `sources` are the selected files' paths, split
     into folders, so a short path cannot take a longer file's record.
     """
 
-    methods: dict[str, list[JvmMethod]] = field(default_factory=dict)
+    jvm_methods: dict[str, list[JvmMethod]] = field(default_factory=dict)
     lcov: dict[str, Record] = field(default_factory=dict)
     counts: llvm.Counts = field(default_factory=dict)
     cobertura: dict[str, Record] = field(default_factory=dict)
@@ -61,8 +61,8 @@ class Reports:
     def add(self, other: Reports) -> None:
         """Methods add up; the last LCOV record of a file wins; LLVM counts add up and Cobertura lines merge, line by line."""
 
-        for name, methods in other.methods.items():
-            self.methods.setdefault(name, []).extend(methods)
+        for name, methods in other.jvm_methods.items():
+            self.jvm_methods.setdefault(name, []).extend(methods)
         self.lcov.update(other.lcov)
         for path, counts in other.counts.items():
             self.counts.setdefault(path, llvm.FileCounts()).add(counts)
@@ -166,22 +166,23 @@ def _jvm_percent(reports: Reports, function: Function) -> float | Untold | None:
     Kover writes no line numbers, so overloads share one percentage.
     """
 
-    methods = reports.methods.get(function.jvm_class, [])
-    named = _of_lambdas if function.named_by_lambdas else _of_function
+    methods = reports.jvm_methods.get(function.jvm.class_name, [])
+    lambdas = function.jvm.lambdas
+    named = _of_lambdas if lambdas else _of_function
     names = named(function.name, [method.name for method in methods])
     found = [method for method in methods if method.name in names]
-    if function.shares_creation_line:
+    if lambdas is Lambdas.ON_CREATION_LINE:
         found = _telling(found)
     if not found:
-        return Untold.CANNOT_TELL if function.named_by_lambdas else None
+        return Untold.CANNOT_TELL if lambdas else None
     covered = sum(method.covered for method in found)
     return percent(covered, covered + sum(method.missed for method in found))
 
 
 BY_JVM_CLASS = Lookup(
-    holds=lambda reports, function: function.jvm_class in reports.methods,
+    holds=lambda reports, function: function.jvm.class_name in reports.jvm_methods,
     percent=_jvm_percent,
-    may_hold=lambda reports, _path: bool(reports.methods),
+    may_hold=lambda reports, _path: bool(reports.jvm_methods),
 )
 
 
@@ -300,7 +301,7 @@ def _outcomes_percent(reports: Reports, function: Function) -> float | Untold | 
     record = reports.record(function.path)
     if record is None:
         return None
-    if not function.blocks:
+    if function.held is None:
         return outcomes_percent(record, function)
     told = value_percent(record, function)
     return Untold.CANNOT_TELL if told is None else told
@@ -311,17 +312,17 @@ BY_FILE_LINES = Lookup(
     percent=_lines_percent,
     may_hold=lambda reports, path: reports.record(path) is not None,
 )
-# For a language whose LCOV writers may give a branch one outcome only, and list each function's calls. A function with
-# `blocks` is scored by the code in them. One in a file the reports leave out scores 0%: such a file was never loaded.
+# For a language whose LCOV writers may give a branch one outcome only, and list each function's calls. A value that
+# holds functions is scored by the code in them. One in a file the reports leave out scores 0%: such a file was never loaded.
 BY_FILE_OUTCOMES_AND_CALLS = replace(BY_FILE_LINES, percent=_outcomes_percent)
 
 
-def _unless_blocks(share: Callable[[Lines, Function], float | None]) -> Lookup:
-    """As BY_FILE_LINES, but `share` scores a function with `blocks`. When it
+def _unless_held(share: Callable[[Lines, Function], float | None]) -> Lookup:
+    """As BY_FILE_LINES, but `share` scores a value that holds functions. When it
     answers None, or the reports leave out the function's file, they cannot tell whether it ran."""
 
     def found(reports: Reports, function: Function) -> float | Untold | None:
-        if not function.blocks:
+        if function.held is None:
             return _lines_percent(reports, function)
         record = reports.record(function.path)
         told = None if record is None else share(record, function)
@@ -331,21 +332,21 @@ def _unless_blocks(share: Callable[[Lines, Function], float | None]) -> Lookup:
 
 
 def by_file_lines_and_blocks(is_block: Callable[[str], bool]) -> Lookup:
-    """As BY_FILE_LINES, but a function with `blocks` is scored by the lines inside them.
+    """As BY_FILE_LINES, but a value that holds functions is scored by the lines inside its blocks.
 
     `is_block` tells, by the name a report gives a function, whether it is such a block.
     """
 
-    return _unless_blocks(lambda record, function: blocks_percent(record, function, is_block))
+    return _unless_held(lambda record, function: blocks_percent(record, function.held, is_block))
 
 
 def by_file_lines_and_methods(origins: Origins) -> Lookup:
-    """As BY_FILE_LINES, but a function with `blocks` is scored by the methods a compiler made for them.
+    """As BY_FILE_LINES, but a value that holds functions is scored by the methods a compiler made for them.
 
     `origins` tells where a listed method comes from.
     """
 
-    return _unless_blocks(lambda record, function: methods_percent(record, function, origins))
+    return _unless_held(lambda record, function: methods_percent(record, function, origins))
 
 
 _DOCTYPE = re.compile(r"<!DOCTYPE[^>]*>", re.IGNORECASE)
@@ -367,7 +368,7 @@ def read_jacoco(text: str) -> Reports:
         for method in class_node:
             counts = _counter(method) if method.tag == "method" else None
             if counts is not None:
-                reports.methods.setdefault(name, []).append(JvmMethod(method.get("name", ""), *counts, method.get("line") is not None))
+                reports.jvm_methods.setdefault(name, []).append(JvmMethod(method.get("name", ""), *counts, method.get("line") is not None))
     return reports
 
 

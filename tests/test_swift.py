@@ -272,6 +272,13 @@ struct Cell {
     assert found == {"label": 3, "watched": 2}
 
 
+@pytest.mark.parametrize("observer", ["willSet", "didSet"])
+def test_given_an_observer_and_no_closure_when_reading_then_the_property_holds_none(observer):
+    (watched,) = read(f"final class Board {{\n    var watched = 0 {{\n        {observer} {{ refresh() }}\n    }}\n}}\n")
+
+    assert watched.held is None
+
+
 def test_given_an_empty_tuple_argument_when_reading_then_the_next_function_keeps_its_lines():
     source = """
 final class Loader {

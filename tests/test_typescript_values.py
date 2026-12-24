@@ -20,7 +20,7 @@ import pytest
 from dreck.cli import run
 from dreck.languages.typescript import SPEC
 from dreck.model import Function
-from helpers import commit_all, functions, scores, write
+from helpers import commit_all, coverages, functions, write
 
 SAMPLE = Path(__file__).parent / "fixtures" / "typescript_values"
 TOOLS = ("jest", "karma", "jest-v8", "node")
@@ -186,7 +186,7 @@ def project(tmp_path, monkeypatch) -> Path:
 
 def printed(capsys, *args: str) -> dict[str, str]:
     assert run(list(args)) == 0
-    return {name: coverage for (name, _line), (coverage, _crap) in scores(capsys.readouterr().out).items()}
+    return coverages(capsys.readouterr().out)
 
 
 @pytest.mark.parametrize(("index", "tool"), [*enumerate(TOOLS)])
@@ -318,7 +318,7 @@ def test_given_a_cobertura_report_of_v8_counts_when_running_then_only_a_function
 
 def test_given_v8_reports_of_one_run_when_scoring_then_a_function_itself_reads_the_same_in_cobertura_and_in_lcov(project, capsys):
     source = (project / "Values.ts").read_text(encoding="utf-8")
-    themselves = {found.name for found in SPEC.functions(source, "Values.ts")[0] if found.is_just_a_lambda}
+    themselves = {found.name for found in SPEC.functions(source, "Values.ts")[0] if found.held and found.held.is_just_a_lambda}
     lcov = printed(capsys, "--coverage-report", "jest-v8.info")
     # Only the calls of V8's functions with a name are in a report, so the others print - once created.
     expected = {name: share for name, share in lcov.items() if name in themselves}
@@ -425,14 +425,14 @@ def test_given_a_value_when_reading_then_it_carries_its_outermost_functions_and_
     value, blocks, creation, just_a_function, path
 ):
     found = read(value, path)
-    assert [(block.start, block.end) for block in found.blocks] == blocks
-    assert found.landmarks.creation_branches == creation
-    assert found.is_just_a_lambda is just_a_function
+    assert [(block.start, block.end) for block in found.held.blocks] == blocks
+    assert found.held.creation_branches == creation
+    assert found.held.is_just_a_lambda is just_a_function
 
 
-def test_given_a_function_or_a_method_when_reading_then_it_has_no_blocks():
+def test_given_a_function_or_a_method_when_reading_then_it_holds_none():
     source = "function plain(a) {\n  return a ? () => 1 : 2;\n}\nclass Box {\n  walk() { return () => 1; }\n}\n"
-    assert [(found.name, found.blocks, found.landmarks.creation_branches) for found in functions(SPEC, source, "a.ts")] == [
-        ("plain", (), ()),
-        ("walk", (), ()),
+    assert [(found.name, found.held) for found in functions(SPEC, source, "a.ts")] == [
+        ("plain", None),
+        ("walk", None),
     ]

@@ -5,6 +5,7 @@ import pytest
 
 from dreck.discover import source_files
 from dreck.languages.kotlin import SPEC
+from dreck.model import Lambdas
 from helpers import complexity_in, functions, write
 
 
@@ -16,7 +17,7 @@ def read(source, path=PATH):
 
 
 def names_of(source, path=PATH):
-    return [(fn.name, fn.jvm_class) for fn in read(source, path)]
+    return [(fn.name, fn.jvm.class_name) for fn in read(source, path)]
 
 
 def complexity_of(body, name="choose"):
@@ -244,7 +245,7 @@ val apart = hold { 1 }
         return beside()
     }
 """
-    found = [(fn.name, fn.jvm_class, fn.complexity, fn.start_line, fn.end_line, fn.named_by_lambdas) for fn in read(source)]
+    found = [(fn.name, fn.jvm.class_name, fn.complexity, fn.start_line, fn.end_line, fn.jvm.lambdas is not None) for fn in read(source)]
     assert found == [
         ("routes", "demo.BoardKt", 2, 4, 6, True),
         ("place", "demo.BoardKt", 1, 9, 9, False),
@@ -297,7 +298,7 @@ val apart = hold { 1 }
 )
 def test_given_a_property_when_reading_then_it_says_whether_code_in_it_is_on_the_line_that_creates_it(value, shares):
     (found,) = read(f"package demo\n\nval value {value}\n")
-    assert (found.named_by_lambdas, found.shares_creation_line) == (True, shares)
+    assert found.jvm.lambdas is (Lambdas.ON_CREATION_LINE if shares else Lambdas.APART)
 
 
 def test_given_a_property_that_lacks_its_name_when_reading_then_it_is_left_out():

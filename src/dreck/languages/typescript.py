@@ -29,7 +29,7 @@ import re
 from pathlib import PurePosixPath
 
 from dreck.coverage import BY_FILE_OUTCOMES_AND_CALLS
-from dreck.model import Block, Function, Landmarks
+from dreck.model import Block, Function, Held, Landmarks
 from dreck.spec import LanguageSpec
 from dreck.treesitter import complexity, end_line, node_text, nodes_of_type, outermost, parse, start_line
 
@@ -173,6 +173,15 @@ def _creation_branches(node) -> tuple[tuple[int, int], ...]:
     return tuple((start_line(branch), end_line(branch)) for branch in branches)
 
 
+def _held(node) -> Held | None:
+    """The functions in the value of a constant or a field; None for any other function, which has no value."""
+
+    value = node.child_by_field_name("value")
+    if value is None:
+        return None
+    return Held(_blocks(value), value.type in _FUNCTION_VALUES, creation_branches=_creation_branches(node))
+
+
 def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     data, tree = parse(source, _GRAMMARS[PurePosixPath(path).suffix])
     # v8-to-istanbul skips an empty first line, and no other.
@@ -182,9 +191,6 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     while stack:
         node = stack.pop()
         if _is_function(node):
-            # Only a constant or a field has one.
-            value = node.child_by_field_name("value")
-            creation_branches = _creation_branches(node) if value else ()
             found.append(
                 Function(
                     name=node_text(data, _name(node)),
@@ -192,9 +198,8 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
                     start_line=start_line(node),
                     end_line=end_line(node),
                     path=path,
-                    landmarks=Landmarks(_plain_ifs(data, node), _single_outcomes(data, node), file_start, creation_branches),
-                    blocks=_blocks(value) if value else (),
-                    is_just_a_lambda=value is not None and value.type in _FUNCTION_VALUES,
+                    landmarks=Landmarks(_plain_ifs(data, node), _single_outcomes(data, node), file_start),
+                    held=_held(node),
                 )
             )
             continue

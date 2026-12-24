@@ -66,7 +66,7 @@ import pytest
 from dreck.cli import run
 from dreck.languages.fsharp import SPEC
 from dreck.model import Function
-from helpers import commit_all, functions, scores, write
+from helpers import commit_all, coverages, functions, write
 
 SAMPLE = Path(__file__).parent / "fixtures" / "fsharp_values"
 
@@ -190,10 +190,6 @@ def project(tmp_path, monkeypatch) -> Path:
     return tmp_path
 
 
-def coverages(out: str) -> dict[str, str]:
-    return {name: coverage for (name, _line), (coverage, _crap) in scores(out).items()}
-
-
 def printed(capsys, *args: str) -> dict[str, str]:
     assert run(["Values.fs", *args]) == 0
     return coverages(capsys.readouterr().out)
@@ -249,6 +245,47 @@ def test_given_a_member_the_report_leaves_out_when_scoring_then_the_others_decid
     write(project, "left-out.xml", before + re.sub(r'(?s)<method [^>]*name="[^"]*Drop".*?</method>', "", after, count=1))
 
     assert printed(capsys, "--coverage-report", "left-out.xml")["storeLoadRan"] == "66.7%"
+
+
+def test_given_a_lambda_that_closes_on_the_line_of_an_object_when_scoring_then_it_is_not_taken_for_its_member(project, capsys):
+    source = "let both =\n    pair (fun a ->\n        if a then 1\n        else 2) { new IDisposable with member _.Dispose() = () }\n"
+    write(project, "Values.fs", f"module Demo.Values\n\n{source}")
+    line = '<line number="{}" hits="{}" branch="{}" condition-coverage="100% (2/2)" />'
+    made = {
+        "Demo.Values.both@4": ("Invoke", [(5, 1, True), (6, 1, False)]),
+        "Demo.Values.both@6-1": ("System.IDisposable.Dispose", [(6, 0, False)]),
+    }
+    listed = "".join(
+        f'<class name="{owner}" filename="Values.fs"><methods><method name="{name}" signature="()"><lines>'
+        f'{"".join(line.format(*each) for each in lines)}</lines></method></methods></class>'
+        for owner, (name, lines) in made.items()
+    )
+    write(project, "one.xml", f"<coverage><packages><package><classes>{listed}</classes></package></packages></coverage>")
+
+    # The lambda went both ways, 2 outcomes, and the member, one more, never ran.
+    assert printed(capsys, "--coverage-report", "one.xml") == {"both": "66.7%"}
+
+
+def test_given_functions_only_in_code_the_grammar_cannot_parse_when_scoring_then_the_value_counts_by_its_lines(project, capsys):
+    source = """module Demo.Values
+
+let numbers =
+    seq {
+        yield one ()
+        if one () > 5 then
+#if DEBUG
+            yield! List.map (fun x -> x + 1) [ 1 ] }
+#else
+            () }
+#endif
+"""
+    write(project, "Values.fs", source)
+    lines = "".join(f'<line number="{number}" hits="{hits}" branch="False" />' for number, hits in {5: 1, 6: 1, 8: 0, 10: 0}.items())
+    method = f'<method name="GenerateNext" signature="()"><lines>{lines}</lines></method>'
+    listed = f'<class name="Demo.Values.numbers@5" filename="Values.fs"><methods>{method}</methods></class>'
+    write(project, "one.xml", f"<coverage><packages><package><classes>{listed}</classes></package></packages></coverage>")
+
+    assert printed(capsys, "--coverage-report", "one.xml") == {"numbers": "50.0%"}
 
 
 def test_given_a_file_the_report_leaves_out_when_scoring_then_only_its_values_print_a_dash(project, capsys):
@@ -313,12 +350,15 @@ def read(value: str) -> Function:
         ("let v =\n    let step x =\n        if x then 1\n        else 2\n        // note\n    hold (fun a -> a)", [(4, 6, 5), (8, 8, 8)]),
         ("let v = hold (fun a -> // note\n    a\n    // note\n    )", [(3, 4, 4)]),
         ("let v = hold (fun a -> (* note *) a\n    + 1 (* note\n    *))", [(3, 4, 3)]),
-        ("let v a : int = hold (fun b -> b)", []),
-        ("let v a = hold (fun b -> b)", []),
     ],
 )
 def test_given_a_value_when_reading_then_its_blocks_are_the_functions_in_it(value, blocks):
-    assert [tuple(block) for block in read(value).blocks] == blocks
+    assert [tuple(block) for block in read(value).held.blocks] == blocks
+
+
+@pytest.mark.parametrize("let", ["let v a : int = hold (fun b -> b)", "let v a = hold (fun b -> b)"])
+def test_given_a_let_with_arguments_when_reading_then_it_holds_none(let):
+    assert read(let).held is None
 
 
 OBJECT = "{ new A with\n        member _.Go x =\n            x // note\n      interface B with\n        member _.Dispose() = () }"
@@ -335,7 +375,7 @@ OBJECT = "{ new A with\n        member _.Go x =\n            x // note\n      in
     ],
 )
 def test_given_a_value_when_reading_then_its_members_are_those_of_the_objects_in_no_function(value, members):
-    assert [(member.start, member.end) for member in read(value).members] == members
+    assert [(member.start, member.end) for member in read(value).held.members] == members
 
 
 @pytest.mark.parametrize(
@@ -364,7 +404,7 @@ def test_given_a_value_when_reading_then_its_members_are_those_of_the_objects_in
     ],
 )
 def test_given_a_value_when_reading_then_its_shared_lines_hold_code_compiled_apart_from_any_function(value, lines):
-    assert read(value).shared_lines == lines
+    assert read(value).held.shared_lines == lines
 
 
 @pytest.mark.parametrize(
@@ -384,4 +424,4 @@ def test_given_a_value_when_reading_then_its_shared_lines_hold_code_compiled_apa
     ],
 )
 def test_given_a_value_when_reading_then_it_is_just_a_lambda_only_when_nothing_is_around_it(value, just_a_lambda):
-    assert read(f"let v = {value}").is_just_a_lambda is just_a_lambda
+    assert read(f"let v = {value}").held.is_just_a_lambda is just_a_lambda

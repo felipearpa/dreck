@@ -31,7 +31,7 @@ import re
 from pathlib import PurePosixPath
 
 from dreck.coverage import by_file_lines_and_blocks
-from dreck.model import Block, Function
+from dreck.model import Block, Function, Held
 from dreck.spec import LanguageSpec
 from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, outermost, parse, start_line
 
@@ -214,22 +214,22 @@ def _property_name(data: bytes, node) -> str | None:
     return None
 
 
-def _blocks(node) -> tuple[Block, ...]:
+def _held(node) -> Held | None:
     """The lines of each closure in a property's value, and of each observer beside one.
 
-    A closure inside another is part of its code.
+    A closure inside another is part of its code. None when the value has no closure.
     """
 
     if node.type != "property_declaration":
-        return ()
+        return None
     values = (child for index, child in enumerate(node.children) if node.field_name_for_child(index) == "value")
     closures = [closure for value in values for closure in outermost(value, "lambda_literal")]
     if not closures:
-        return ()
+        return None
     observers = nodes_of_type(node, "willset_clause", "didset_clause", outside={"lambda_literal"})
     # An observer's brace can be on the line after its name.
     spans = [(closure, closure) for closure in closures] + [(child_of_type(it, "{") or it, it) for it in observers]
-    return tuple(sorted(Block(start_line(opening), end_line(block)) for opening, block in spans))
+    return Held(tuple(sorted(Block(start_line(opening), end_line(block)) for opening, block in spans)))
 
 
 def _function_name(data: bytes, node) -> str | None:
@@ -267,7 +267,7 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
                     start_line=start_line(node),
                     end_line=end_line(node),
                     path=path,
-                    blocks=_blocks(node),
+                    held=_held(node),
                 )
             )
             continue

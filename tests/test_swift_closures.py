@@ -16,7 +16,6 @@ with the folder they name replaced by `/sample`, and this `main.swift`:
 
 import json
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -24,7 +23,7 @@ import pytest
 from dreck.cli import run
 from dreck.lcov import read_lcov
 from dreck.llvm import read_derived_data, read_export
-from helpers import commit_all, scores, write
+from helpers import commit_all, coverages, fake_xcrun, write
 
 SAMPLE = Path(__file__).parent / "fixtures" / "swift_closures"
 KINDS = ["derived data", "export", "lcov"]
@@ -57,22 +56,9 @@ def report(kind: str, box: Path, monkeypatch, without_functions: bool = False) -
         return "export.json"
     write(box.parent, "Data/Build/ProfileData/DEVICE/Coverage.profdata", "profile")
     write(box.parent, "Data/Build/Products/Debug/BoxTests.xctest/BoxTests", "binary")
-    ran = subprocess.run
-
-    def xcrun(command, **kwargs):
-        if command[0] != "xcrun":
-            return ran(command, **kwargs)
-        listed = "" if "-skip-functions" in command else lcov
-        text = "arm64" if command[1] == "lipo" else listed or re.sub(r"(?m)^FN.*\n", "", lcov)
-        return subprocess.CompletedProcess(command, 0, stdout=text, stderr="")
-
-    monkeypatch.setattr("dreck.llvm.shutil.which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr("dreck.llvm.subprocess.run", xcrun)
+    unlisted = re.sub(r"(?m)^FN.*\n", "", lcov)
+    fake_xcrun(monkeypatch, lambda command: unlisted if "-skip-functions" in command else lcov)
     return "Data"
-
-
-def coverages(out: str) -> dict[str, str]:
-    return {name: coverage for (name, _line), (coverage, _crap) in scores(out).items()}
 
 
 def printed(capsys, *args: str) -> dict[str, str]:
@@ -263,13 +249,7 @@ def test_given_a_file_in_two_profiles_when_scoring_then_calls_add_up_and_both_mu
         listed = f"FN:1,$s5boardfU_\n{calls}$s5boardfU_\n" if calls else ""
         texts[profile] = f"SF:{(tmp_path / 'Board.swift').resolve()}\n{listed}DA:1,1\n{line}end_of_record\n"
     write(tmp_path, "Data/Build/Products/Debug/BoardTests.xctest/BoardTests", "binary")
-
-    def xcrun(command, **_kwargs):
-        text = "arm64" if command[1] == "lipo" else texts[command[command.index("-instr-profile") + 1]]
-        return subprocess.CompletedProcess(command, 0, stdout=text, stderr="")
-
-    monkeypatch.setattr("dreck.llvm.shutil.which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr("dreck.llvm.subprocess.run", xcrun)
+    fake_xcrun(monkeypatch, lambda command: texts[command[command.index("-instr-profile") + 1]])
     monkeypatch.chdir(tmp_path)
 
     assert printed(capsys, "--coverage-report", "Data") == {"board": expected}

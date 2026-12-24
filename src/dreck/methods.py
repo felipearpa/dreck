@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 from dreck.lines import Lines, Method, added, outcomes_or_lines_percent, sum_within
-from dreck.model import Block, Function
+from dreck.model import Block, Function, Held
 
 
 class Origin(NamedTuple):
@@ -42,14 +42,14 @@ def _block_of(blocks: tuple[Block, ...], line: int, lines: Lines) -> Block | Non
     return min(holding, key=lambda block: block.end - block.start, default=None)
 
 
-def _part_of(function: Function, block: Block, lines: Lines) -> Block:
+def _part_of(held: Held, block: Block, lines: Lines) -> Block:
     """The function of the value that a method made for `block` is part of: the member that
     holds its lines, or else the block that holds `block` and is in no other, by their lines."""
 
-    for member in function.members:
+    for member in held.members:
         if all(member.start <= number <= member.end for number in lines):
             return member
-    holding = [each for each in function.blocks if each.start <= block.start and block.end <= each.end]
+    holding = [each for each in held.blocks if each.start <= block.start and block.end <= each.end]
     return max(holding, key=lambda each: each.end - each.start)
 
 
@@ -75,26 +75,27 @@ def _told(block: Block, lines: Lines) -> Lines | None:
 
 
 def _share(record: Lines, function: Function, own_counts: bool, origins: Origins) -> float | None:
-    """The coverage of the methods made for the function's blocks; None when there are none or they cannot tell.
+    """The coverage of the methods made for the value's blocks; None when there are none or they cannot tell.
 
     Those made for one outermost block, or one member of an object, and for what is inside it count together, as one function.
     """
 
-    unlisted = set(function.blocks)
+    held = function.held
+    unlisted = set(held.blocks)
     found: dict[Block, list[Lines]] = {}
     is_doubtful = False
     for method, lines in record.methods.items():
         origin = origins(function, method) if method.own_counts == own_counts else None
-        block = None if origin is None else _block_of(function.blocks, origin.line, lines)
+        block = None if origin is None else _block_of(held.blocks, origin.line, lines)
         if block is None:
             continue
         unlisted.discard(block)
         # Such a method may be made for the code around or beside the block.
-        is_doubtful = is_doubtful or not function.shared_lines.isdisjoint(lines)
+        is_doubtful = is_doubtful or not held.shared_lines.isdisjoint(lines)
         told = lines if own_counts or origin.is_value else _told(block, lines)
         if told is None:
             return None
-        found.setdefault(_part_of(function, block, lines), []).append(told)
+        found.setdefault(_part_of(held, block, lines), []).append(told)
     if not found or (is_doubtful and any(_ran(lines) for made in found.values() for lines in made)):
         return None
     # Where each method has its own counts, a block without one was compiled into the code around it.
@@ -106,14 +107,14 @@ def _share(record: Lines, function: Function, own_counts: bool, origins: Origins
 
 
 def methods_percent(record: Lines, function: Function, origins: Origins) -> float | None:
-    """The coverage of the methods made for the function's `blocks`, and of nothing
+    """The coverage of the methods made for the `blocks` of a value, and of nothing
     else in it; None when the report lists none or cannot tell whether they ran.
 
     `origins` tells where a method comes from, or None for one of other code.
     When reports of both kinds list the methods, the highest share is taken.
     """
 
-    if _is_unreached(record, function.blocks):
+    if _is_unreached(record, function.held.blocks):
         return 0.0
     shares = (_share(record, function, own_counts, origins) for own_counts in (True, False))
     return max((share for share in shares if share is not None), default=None)

@@ -5,7 +5,7 @@ dreck scores the functions of a project by how complex and how untested they are
 ## Language
 
 **Function**:
-Named code with a body of its own that gets one line in the output. A property, field or constant whose value holds code to run is a function too; code inside a function belongs to that function.
+Named code with a body of its own that gets one line in the output. A property, field, constant or value that holds code to run is a function too; code inside a function belongs to that function.
 _Avoid_: Entry, unit, method (as the general word)
 
 **Outcome**:

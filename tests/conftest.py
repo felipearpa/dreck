@@ -9,7 +9,7 @@ from helpers import write
 
 STAND_IN_SPEC = """\
 from dreck.coverage import BY_JVM_CLASS
-from dreck.model import Function
+from dreck.model import Function, Jvm
 from dreck.spec import LanguageSpec
 
 SPEC = LanguageSpec(
@@ -18,7 +18,7 @@ SPEC = LanguageSpec(
     skips=lambda path: "skipped" in path.parts[1:],
     functions=lambda source, path: (
         [
-            Function(name=name, complexity=1, start_line=number, end_line=number, path=path)
+            Function(name=name, complexity=1, start_line=number, end_line=number, path=path, jvm=Jvm(name))
             for number, name in enumerate(source.splitlines(), start=1)
             if name
         ],

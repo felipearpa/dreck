@@ -25,7 +25,7 @@ import re
 from pathlib import PurePosixPath
 
 from dreck.coverage import BY_JVM_CLASS
-from dreck.model import Function
+from dreck.model import Function, Jvm, Lambdas
 from dreck.spec import LanguageSpec
 from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, parse, start_line
 
@@ -115,8 +115,8 @@ def _starts_on_opening_line(function) -> bool:
     return start_line(code) == start_line(function)
 
 
-def _shares_creation_line(node) -> bool:
-    """Whether creating a property runs a line that holds code of a function in its value.
+def _lambdas(node) -> Lambdas:
+    """Where the functions in a property's value have their code: whether creating the property runs a line with some of it.
 
     A function inside another is created when that one runs, and one in an
     anonymous object's body when a member of the object does, or as part of
@@ -128,10 +128,10 @@ def _shares_creation_line(node) -> bool:
         current = stack.pop()
         if current.type in _LAMBDAS:
             if _starts_on_opening_line(current):
-                return True
+                return Lambdas.ON_CREATION_LINE
         elif current.type not in _NOT_VALUE | {"class_body"}:
             stack.extend(current.children)
-    return False
+    return Lambdas.APART
 
 
 # How the name of each kind of function is found; None when the node is not one.
@@ -172,7 +172,7 @@ class _Reader:
         ident = find(node) if find is not None else None
         if ident is None:
             return False
-        is_property = node.type == "property_declaration"
+        lambdas = _lambdas(node) if node.type == "property_declaration" else None
         self.found.append(
             Function(
                 name=node_text(self.data, ident),
@@ -180,9 +180,7 @@ class _Reader:
                 start_line=start_line(node),
                 end_line=end_line(node),
                 path=self.path,
-                jvm_class=self._jvm_class(_type_chain(self.data, node)),
-                named_by_lambdas=is_property,
-                shares_creation_line=is_property and _shares_creation_line(node),
+                jvm=Jvm(self._jvm_class(_type_chain(self.data, node)), lambdas),
             )
         )
         return True

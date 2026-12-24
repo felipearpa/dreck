@@ -37,7 +37,7 @@ from pathlib import PurePosixPath
 
 from dreck.coverage import by_file_lines_and_methods
 from dreck.methods import Method, Origin
-from dreck.model import Block, Function
+from dreck.model import Block, Function, Held
 from dreck.spec import LanguageSpec
 from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, outermost, parse, start_line
 
@@ -259,11 +259,12 @@ def _is_compiled_apart(node) -> bool:
     return node.type == "ce_expression" or (node.type == "prefixed_expression" and child_of_type(node, "lazy") is not None)
 
 
-def _held(data: bytes, value) -> dict[str, tuple[Block, ...] | frozenset[int]]:
-    """What a value holds, by the field of `Function` it goes in: the functions in it,
+def _held(data: bytes, value) -> Held | None:
+    """What a value holds: the functions in it,
     at any depth; the members of each object expression that is in none of them; and
     the lines with code that is compiled apart and in none of them. The line a
-    function opens on, in such code, is one: that code creates it there."""
+    function opens on, in such code, is one: that code creates it there. None when
+    its only functions are in code the grammar cannot parse."""
 
     blocks: list[Block] = []
     members: list[Block] = []
@@ -280,7 +281,9 @@ def _held(data: bytes, value) -> dict[str, tuple[Block, ...] | frozenset[int]]:
             shared.add(start_line(node))
         inside = inside or bool(own)
         stack.extend((child, inside, apart) for child in reversed(_code(node.children)))
-    return {"blocks": tuple(blocks), "members": tuple(members), "shared_lines": frozenset(shared)}
+    if not blocks:
+        return None
+    return Held(tuple(blocks), _is_just_a_lambda(value), members=tuple(members), shared_lines=frozenset(shared))
 
 
 def _is_just_a_lambda(body) -> bool:
@@ -306,7 +309,7 @@ class _Reader:
         self.is_decision = _decision_test(data)
         self.found: list[Function] = []
 
-    def add(self, name: str, first, last, body, **held) -> None:
+    def add(self, name: str, first, last, body, held: Held | None = None) -> None:
         self.found.append(
             Function(
                 name=name,
@@ -314,7 +317,7 @@ class _Reader:
                 start_line=start_line(first),
                 end_line=end_line(last),
                 path=self.path,
-                **held,
+                held=held,
             )
         )
 
@@ -326,7 +329,7 @@ class _Reader:
             if function is not None:
                 self.add(function, start, body, body)
             elif value is not None:
-                self.add(value, start, body, body, is_just_a_lambda=_is_just_a_lambda(body), **_held(self.data, body))
+                self.add(value, start, body, body, _held(self.data, body))
             else:
                 unread.append(body)
         return unread
@@ -375,8 +378,8 @@ def _origin(function: Function, method: Method) -> Origin | None:
     made = _MADE_AT.findall(method.owner) or _MADE_AT.findall(method.name)
     if made:
         return Origin(int(made[-1]), is_value=False)
-    if function.is_just_a_lambda and (method.name == function.name.strip("`") or not _NOT_CODE.search(method.name)):
-        return Origin(function.blocks[0].start, is_value=True)
+    if function.held.is_just_a_lambda and (method.name == function.name.strip("`") or not _NOT_CODE.search(method.name)):
+        return Origin(function.held.blocks[0].start, is_value=True)
     return None
 
 
