@@ -117,13 +117,17 @@ val state = hold {
 val stateFlow = hold {
     1
 }
-val lazily by lazy { 1 }
+val lazily by lazy {
+    1
+}
 val runner = object : Runnable { override fun run() {} }
 val same = hold {
     1
 }
 fun same() = hold { 1 }
-val sameLazily by lazy { 1 }
+val sameLazily by lazy {
+    1
+}
 fun sameLazily() = 1
 val mangled = hold {
     1
@@ -153,7 +157,7 @@ class Board {
 
 def test_given_properties_when_scoring_then_only_the_methods_of_their_lambdas_count(tmp_path, monkeypatch, capsys):
     # The names the Kotlin compiler gives: the lambda of a companion object's property goes to the class around it.
-    # No lambda has code on the line it opens on, but the delegates', so the names alone decide.
+    # No property's lambda has code on the line it opens on, so the names alone decide.
     write(tmp_path, "Board.kt", PROPERTIES)
     report = {
         "demo/BoardKt": [
@@ -188,19 +192,19 @@ def test_given_properties_when_scoring_then_only_the_methods_of_their_lambdas_co
         ("state", 3): "25.0%",
         ("stateFlow", 6): "100.0%",
         ("lazily", 9): "25.0%",
-        ("runner", 10): "-",
+        ("runner", 12): "-",
         # Nothing tells a lambda of the property from one of the function that shares its name.
-        ("same", 11): "-",
-        ("same", 14): "100.0%",
-        ("sameLazily", 15): "0.0%",
-        ("sameLazily", 16): "100.0%",
-        ("mangled", 17): "-",
-        ("mangled", 20): "100.0%",
-        ("suffixed", 21): "-",
-        ("suffixed", 24): "100.0%",
-        ("entries", 27): "100.0%",
-        ("lookup", 30): "0.0%",
-        ("shared", 35): "-",
+        ("same", 13): "-",
+        ("same", 16): "100.0%",
+        ("sameLazily", 17): "0.0%",
+        ("sameLazily", 20): "100.0%",
+        ("mangled", 21): "-",
+        ("mangled", 24): "100.0%",
+        ("suffixed", 25): "-",
+        ("suffixed", 28): "100.0%",
+        ("entries", 31): "100.0%",
+        ("lookup", 34): "0.0%",
+        ("shared", 39): "-",
     }
     assert len(captured.err.splitlines()) == 1
 
@@ -223,11 +227,12 @@ private val both = listOf(
         1
     },
 )
+private val lazily by lazy { 1 }
 """)
     monkeypatch.chdir(tmp_path)
 
     def report(name: str, missed: int, covered: int, line: str = "") -> str:
-        methods = ("one$lambda$0", "several$lambda$0", "named$lambda$0")
+        methods = ("one$lambda$0", "several$lambda$0", "named$lambda$0", "lazily_delegate$lambda$0")
         text = kover({"demo/BoardKt": [(method, missed, covered) for method in methods]})
         write(tmp_path, name, text.replace("<method ", f"<method {line} "))
         return name
@@ -235,24 +240,25 @@ private val both = listOf(
     def coverages(*reports: str) -> list[str]:
         assert run([arg for name in reports for arg in ("--coverage-report", name)]) == 0
         found = {name: coverage for (name, _line), (coverage, _crap) in scores(capsys.readouterr().out).items()}
-        return [found["one"], found["several"], found["named"]]
+        return [found["one"], found["several"], found["named"], found["lazily"]]
 
     # A lambda Kover says is not covered does not make up for one it says is, even when only a part of it is.
-    write(tmp_path, "apart.xml", kover({"demo/BoardKt": [("both$lambda$0", 0, 1), ("both$lambda$1", 1, 0), ("one$lambda$0", 2, 1)]}))
+    apart = [("both$lambda$0", 0, 1), ("both$lambda$1", 1, 0), ("one$lambda$0", 2, 1), ("lazily_delegate$lambda$0", 2, 1)]
+    write(tmp_path, "apart.xml", kover({"demo/BoardKt": apart}))
     assert run(["--coverage-report", "apart.xml"]) == 0
     found = {name: coverage for (name, _line), (coverage, _crap) in scores(capsys.readouterr().out).items()}
-    assert (found["both"], found["one"]) == ("-", "-")
+    assert (found["both"], found["one"], found["lazily"]) == ("-", "-", "-")
 
     created, unloaded = report("created.xml", 0, 1), report("unloaded.xml", 1, 0)
     ran, not_run = report("ran.xml", 0, 4, 'line="4"'), report("not_run.xml", 4, 0, 'line="4"')
-    assert coverages(created) == ["-", "100.0%", "100.0%"]
-    assert coverages(unloaded) == ["0.0%", "0.0%", "0.0%"]
-    assert coverages(ran) == ["100.0%", "100.0%", "100.0%"]
-    assert coverages(not_run) == ["0.0%", "0.0%", "0.0%"]
+    assert coverages(created) == ["-", "100.0%", "100.0%", "-"]
+    assert coverages(unloaded) == ["0.0%", "0.0%", "0.0%", "0.0%"]
+    assert coverages(ran) == ["100.0%", "100.0%", "100.0%", "100.0%"]
+    assert coverages(not_run) == ["0.0%", "0.0%", "0.0%", "0.0%"]
     # The report that gives the method's line decides alone.
-    assert coverages(created, not_run) == ["0.0%", "20.0%", "20.0%"]
-    assert coverages(created, ran) == ["100.0%", "100.0%", "100.0%"]
-    assert coverages(unloaded, ran) == ["80.0%", "80.0%", "80.0%"]
+    assert coverages(created, not_run) == ["0.0%", "20.0%", "20.0%", "0.0%"]
+    assert coverages(created, ran) == ["100.0%", "100.0%", "100.0%", "100.0%"]
+    assert coverages(unloaded, ran) == ["80.0%", "80.0%", "80.0%", "80.0%"]
 
 
 def test_given_a_property_no_method_names_when_scoring_then_only_its_own_score_differs_from_that_of_any_function(

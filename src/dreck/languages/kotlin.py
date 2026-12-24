@@ -120,8 +120,7 @@ def _shares_creation_line(node) -> bool:
 
     A function inside another is created when that one runs, and one in an
     anonymous object's body when a member of the object does, or as part of
-    the object's own class; those in the object's arguments count. The line of
-    a delegated property's lambda is credited to its getter.
+    the object's own class; those in the object's arguments count.
     """
 
     stack = [node]
@@ -130,7 +129,7 @@ def _shares_creation_line(node) -> bool:
         if current.type in _LAMBDAS:
             if _starts_on_opening_line(current):
                 return True
-        elif current.type not in _NOT_VALUE | {"property_delegate", "class_body"}:
+        elif current.type not in _NOT_VALUE | {"class_body"}:
             stack.extend(current.children)
     return False
 

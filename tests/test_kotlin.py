@@ -289,7 +289,10 @@ val apart = hold { 1 }
         ("= hold {\n}", False),
         ("= fun(): Int {\n    return 1\n}", False),
         ("= module {\n    single { 1 }\n}", False),
-        ("by lazy { 1 }", False),
+        ("by lazy { 1 }", True),
+        ("by lazy {\n    1\n}", False),
+        ("by delegate(\n    hold { 1 }\n)", True),
+        ("by sequence()\n    .map { 1 }\n    .asDelegate()", True),
     ],
 )
 def test_given_a_property_when_reading_then_it_says_whether_code_in_it_is_on_the_line_that_creates_it(value, shares):
