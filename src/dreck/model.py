@@ -27,6 +27,13 @@ class Function:
     coverage report files the function under, for the languages that compile
     to one; None otherwise. `landmarks` are for the languages whose lookup
     leaves out the branches of a single outcome; None otherwise.
+    `named_by_lambdas` is True for a function a report can name only by the
+    lambdas in it, such as a property whose value holds one. When the report
+    names none of them, nothing tells whether the function ran, so it is
+    unscored, not at 0%. `shares_creation_line`, set only when
+    `named_by_lambdas` is True, says that one of those lambdas has code on the
+    line that creates it: a report that counts by line says that code ran as
+    soon as the lambda is created.
     """
 
     name: str
@@ -36,6 +43,8 @@ class Function:
     path: str
     jvm_class: str | None = None
     landmarks: Landmarks | None = None
+    named_by_lambdas: bool = False
+    shares_creation_line: bool = False
 
 
 @dataclass(frozen=True)

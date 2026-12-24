@@ -1,6 +1,8 @@
 # Ported from crapper's tests/test_kotlin.py, without its namespace assertions, and doppel's tests/test_kotlin.py (the walk).
 from pathlib import Path
 
+import pytest
+
 from dreck.discover import source_files
 from dreck.languages.kotlin import SPEC
 from helpers import complexity_in, functions, write
@@ -136,6 +138,167 @@ interface Drawable {
 }
 """
     assert names_of(source) == [("render", "demo.Shape")]
+
+
+def test_given_an_init_block_a_constructor_and_accessors_when_reading_then_their_functions_are_found_and_their_values_are_not():
+    source = """
+package demo
+
+class Board(val onTap: () -> Unit = {}) {
+    init {
+        val handler = { 1 }
+        fun started() = 1
+        class Step {
+            val run = { 1 }
+        }
+        hold { fun inLambda() = 1 }
+        call(object : Runnable { override fun run() {} })
+    }
+
+    constructor(size: Int) : this({ }) {
+        val handler = { size }
+        fun resized() = 1
+    }
+
+    var size: Int = 1
+        get() {
+            val read = { field }
+            fun checked() = 1
+            return read()
+        }
+        set(value) {
+            val write = { value }
+            fun stored() = 1
+            field = write()
+        }
+
+    val area get() = run { val side = { size }; side() }
+}
+"""
+    assert names_of(source) == [
+        ("started", "demo.Board"),
+        ("run", "demo.Board$Step"),
+        ("resized", "demo.Board"),
+        ("checked", "demo.Board"),
+        ("stored", "demo.Board"),
+    ]
+
+
+def test_given_properties_when_reading_then_those_whose_value_holds_a_function_are_found_beside_the_functions():
+    source = """
+package demo
+
+val routes = module {
+    single { if (it) 1 else 2 }
+}
+val size = 3
+val (left, right) = pair { 1 }
+fun place() = 1
+
+class Board(val onTap: () -> Unit = {}) : Base({ 1 }) {
+    @Suppress("unused")
+    private val state = Flow(size?.let { it } ?: 0)
+    val cells by lazy { 1 }
+    val runner = object : Runnable {
+        override fun run() { if (true) println("x") }
+    }
+    val double = fun(x: Int) = x * 2
+    var tapped = listOf(listOf(1).map { it })
+        private set
+    @Check({ 1 }) val checked = 1
+    val first = if (size > 1) { fun one() = 1
+        one() } else 2
+    val second = if (size > 1) { fun held() = 1
+        run { held() } } else 2
+    fun open() {}
+
+    companion object {
+        val shared = { 1 }
+        fun create() {}
+    }
+}
+
+object Registry {
+    val entries = { 1 }
+    fun lookup() {}
+}
+
+enum class Shape {
+    CIRCLE {
+        val radius = { 1 }
+        override fun area() = 3.14
+    };
+
+    val sides = { 1 }
+}
+
+val joined = hold {
+    1
+} @Synchronized get() {
+    fun within() = if (field == 1) 1 else 2
+    return within()
+}
+val apart = hold { 1 }
+    get() {
+        fun beside() = if (field == 1) 1 else 2
+        return beside()
+    }
+"""
+    found = [(fn.name, fn.jvm_class, fn.complexity, fn.start_line, fn.end_line, fn.named_by_lambdas) for fn in read(source)]
+    assert found == [
+        ("routes", "demo.BoardKt", 2, 4, 6, True),
+        ("place", "demo.BoardKt", 1, 9, 9, False),
+        ("state", "demo.Board", 3, 12, 13, True),
+        ("cells", "demo.Board", 1, 14, 14, True),
+        ("runner", "demo.Board", 2, 15, 17, True),
+        ("double", "demo.Board", 1, 18, 18, True),
+        ("tapped", "demo.Board", 1, 19, 19, True),
+        ("one", "demo.Board", 1, 22, 22, False),
+        ("second", "demo.Board", 2, 24, 25, True),
+        ("open", "demo.Board", 1, 26, 26, False),
+        ("shared", "demo.Board$Companion", 1, 29, 29, True),
+        ("create", "demo.Board$Companion", 1, 30, 30, False),
+        ("entries", "demo.Registry", 1, 35, 35, True),
+        ("lookup", "demo.Registry", 1, 36, 36, False),
+        ("radius", "demo.Shape$CIRCLE", 1, 41, 41, True),
+        ("area", "demo.Shape$CIRCLE", 1, 42, 42, False),
+        ("sides", "demo.Shape", 1, 45, 45, True),
+        # An annotated accessor that starts where the value ends is part of the property; one on a line of its own is not.
+        ("joined", "demo.BoardKt", 2, 48, 53, True),
+        ("apart", "demo.BoardKt", 1, 54, 54, True),
+        ("beside", "demo.BoardKt", 2, 56, 56, False),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("value", "shares"),
+    [
+        ("= hold { 1 }", True),
+        ("=\n    hold { 1 }", True),
+        ("= listOf(\n    hold {\n        1\n    },\n    hold { 2 },\n)", True),
+        ("= listOf(\n    hold { 2 },\n    hold {\n        1\n    },\n)", True),
+        ("= hold { 1\n}", True),
+        ("= hold { call(\n    1,\n) }", True),
+        ("= object : Base(hold { 1 }) { }", True),
+        ("= pair(object : Base() {\n    fun f() = hold { 1 }\n}, hold {\n    1\n})", False),
+        ("= hold {\n    1\n} @Synchronized get() = hold { field }", False),
+        ("= hold { }", True),
+        ("= fun() = 1", True),
+        ("= hold {\n    1\n}", False),
+        ("= hold { x -> // why\n    x\n}", False),
+        ("= hold {\n}", False),
+        ("= fun(): Int {\n    return 1\n}", False),
+        ("= module {\n    single { 1 }\n}", False),
+        ("by lazy { 1 }", False),
+    ],
+)
+def test_given_a_property_when_reading_then_it_says_whether_code_in_it_is_on_the_line_that_creates_it(value, shares):
+    (found,) = read(f"package demo\n\nval value {value}\n")
+    assert (found.named_by_lambdas, found.shares_creation_line) == (True, shares)
+
+
+def test_given_a_property_that_lacks_its_name_when_reading_then_it_is_left_out():
+    assert names_of("package demo\n\nval = { 1 }\nfun run() = 1\n") == [("run", "demo.BoardKt")]
 
 
 def test_when_reading_then_functions_carry_their_lines_and_path():

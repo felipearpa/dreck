@@ -67,7 +67,10 @@ Options:
                             Cobertura record of a file beats an LCOV one.
                             Once a report holds one of a language's
                             classes or files, a function of it the reports
-                            leave out scores 0%. A language none of whose
+                            leave out scores 0%, but a property found
+                            only by the names of its lambdas prints - when
+                            they name none of them, or cannot tell whether
+                            they ran. A language none of whose
                             classes or files is in a given report prints -
                             for coverage and CRAP, with one hint on
                             standard error naming the reports to pass for

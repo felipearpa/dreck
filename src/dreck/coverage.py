@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path, PureWindowsPath
+from typing import NamedTuple
 from urllib.parse import unquote
 
 from dreck import llvm
@@ -28,17 +29,26 @@ class ReportError(Exception):
     or is Xcode derived data that cannot be converted."""
 
 
+class Method(NamedTuple):
+    """One JVM method's instruction counts. `has_line` says whether the report gives its first
+    line, as JaCoCo's does. Kover's does not, and credits each line to one method alone."""
+
+    name: str
+    missed: int
+    covered: int
+    has_line: bool
+
+
 @dataclass
 class Reports:
-    """`methods` maps a JVM class (`pkg.Outer$Inner`) to its methods' instruction
-    counts, as (method name, missed, covered). `lcov` holds each LCOV record
+    """`methods` maps a JVM class (`pkg.Outer$Inner`) to its methods. `lcov` holds each LCOV record
     by the path it names; `counts` each line's hits, by absolute path, from
     LLVM's coverage tools; `cobertura` each Cobertura file by its path relative
     to the current directory. `sources` are the selected files' paths, split
     into folders, so a short path cannot take a longer file's record.
     """
 
-    methods: dict[str, list[tuple[str, int, int]]] = field(default_factory=dict)
+    methods: dict[str, list[Method]] = field(default_factory=dict)
     lcov: dict[str, Record] = field(default_factory=dict)
     counts: dict[str, dict[int, int]] = field(default_factory=dict)
     cobertura: dict[str, Lines] = field(default_factory=dict)
@@ -103,6 +113,35 @@ class Lookup:
     may_hold: Callable[[Reports, str], bool]
 
 
+def _of_function(name: str, methods: list[str]) -> set[str]:
+    return {method for method in methods if method == name or method.startswith((f"{name}-", f"{name}$"))}
+
+
+def _of_lambdas(name: str, methods: list[str]) -> set[str]:
+    """The methods of the lambdas in a property's value, `name$lambda$<n>`, or
+    `name_delegate$lambda$<n>` when it is delegated.
+
+    Beside a function of the same name, whose lambdas are named alike, the
+    first cannot be told to be the property's.
+    """
+
+    values = {method for method in methods if method.startswith(f"{name}$lambda$")}
+    delegates = {method for method in methods if method.startswith(f"{name}_delegate$lambda$")}
+    return delegates if _of_function(name, methods) - values else values | delegates
+
+
+def _telling(methods: list[Method]) -> list[Method]:
+    """The methods that tell whether a lambda sharing its creation line ran.
+
+    One without a line of its own reads as covered once the lambda is
+    created, run or not; one not covered at all was not even created.
+    """
+
+    if any(method.covered and not method.has_line for method in methods):
+        return [method for method in methods if method.has_line]
+    return methods
+
+
 def _jvm_percent(reports: Reports, function: Function) -> float | None:
     """Sum the methods one function compiles into.
 
@@ -111,16 +150,16 @@ def _jvm_percent(reports: Reports, function: Function) -> float | None:
     Kover writes no line numbers, so overloads share one percentage.
     """
 
-    name = function.name
-    found = [
-        (missed, covered)
-        for method, missed, covered in reports.methods.get(function.jvm_class, [])
-        if method == name or method.startswith((f"{name}-", f"{name}$"))
-    ]
+    methods = reports.methods.get(function.jvm_class, [])
+    named = _of_lambdas if function.named_by_lambdas else _of_function
+    names = named(function.name, [method.name for method in methods])
+    found = [method for method in methods if method.name in names]
+    if function.shares_creation_line:
+        found = _telling(found)
     if not found:
         return None
-    covered = sum(covered for _missed, covered in found)
-    return percent(covered, covered + sum(missed for missed, _covered in found))
+    covered = sum(method.covered for method in found)
+    return percent(covered, covered + sum(method.missed for method in found))
 
 
 BY_JVM_CLASS = Lookup(
@@ -277,7 +316,7 @@ def read_jacoco(text: str) -> Reports:
         for method in class_node:
             counts = _counter(method) if method.tag == "method" else None
             if counts is not None:
-                reports.methods.setdefault(name, []).append((method.get("name", ""), *counts))
+                reports.methods.setdefault(name, []).append(Method(method.get("name", ""), *counts, method.get("line") is not None))
     return reports
 
 

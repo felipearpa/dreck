@@ -5,10 +5,17 @@ Decision points are `if`, `for`, `while`, `do ... while`, each `when` arm
 (`else` too), each `catch`, and each `&&`, `||`, `?:`, and `?.`.
 
 Functions are those with a body that are not inside another function, a
-lambda, or an anonymous object; those stay in the enclosing function.
-Constructors, `init` blocks, property accessors, and abstract functions are
-not read. The JVM class (`pkg.Outer$Inner`, `pkg.Enum$VALUE`, or `pkg.FileKt`
-and `@file:JvmName` for top-level functions) is kept for coverage lookup.
+lambda, or an anonymous object; those stay in the enclosing function. A
+property of a file, class, or object is one too when its value or delegate
+contains a lambda, an anonymous function, or an anonymous object at any depth;
+its complexity is that of the whole declaration. An annotation or an accessor
+is not in the value. Constructors, `init` blocks, property accessors, and
+abstract functions are not read. In the block of one, a named function is
+still a function, and a `val` is a local variable, even when it is a lambda.
+The grammar reads an annotated accessor on the line where the value ends as
+part of the property, with the named functions in it.
+The JVM class (`pkg.Outer$Inner`, `pkg.Enum$VALUE`, or `pkg.FileKt` and
+`@file:JvmName` for top-level functions) is kept for coverage lookup.
 
 Node names are those of the fwcd/tree-sitter-kotlin grammar shipped in
 tree-sitter-language-pack 1.25.2.
@@ -20,7 +27,7 @@ from pathlib import PurePosixPath
 from dreck.coverage import BY_JVM_CLASS
 from dreck.model import Function
 from dreck.spec import LanguageSpec
-from dreck.treesitter import child_of_type, complexity, end_line, node_text, parse, start_line
+from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, parse, start_line
 
 _JVM_NAME = re.compile(r'(?m)^\s*@file:JvmName\("([^"]+)"\)')
 # `@Composable () -> Unit`: an annotation without arguments, a space, then a
@@ -28,7 +35,11 @@ _JVM_NAME = re.compile(r'(?m)^\s*@file:JvmName\("([^"]+)"\)')
 # and loses the rest of the file.
 _TYPE_ANNOTATION = re.compile(r"@[A-Za-z_][\w.]*(?=[ \t]+\()", re.ASCII)
 _TYPES = {"class_declaration", "object_declaration", "companion_object", "enum_entry"}
-_NESTING = {"lambda_literal", "object_literal", "anonymous_function"}
+_LAMBDAS = {"lambda_literal", "anonymous_function"}
+_NESTING = _LAMBDAS | {"object_literal"}
+# What holds the properties; one in any other place is a local variable, or in code the grammar failed to parse.
+_MEMBERS = {"source_file", "class_body", "enum_class_body"}
+_NOT_VALUE = {"annotation", "getter", "setter"}
 _DECISIONS = {
     "if_expression",
     "for_statement",
@@ -77,6 +88,57 @@ def _type_chain(data: bytes, node) -> list[str]:
     return names
 
 
+def _function_ident(node):
+    if child_of_type(node, "function_body") is None:
+        return None
+    return child_of_type(node, "simple_identifier")
+
+
+def _property_ident(node):
+    """None for a property that takes its value apart, `val (a, b) = ...`, and one whose value holds no function."""
+
+    variable = child_of_type(node, "variable_declaration")
+    if variable is None or node.parent.type not in _MEMBERS:
+        return None
+    if not any(nodes_of_type(node, *_NESTING, outside=_NOT_VALUE)):
+        return None
+    ident = child_of_type(variable, "simple_identifier")
+    # In code it cannot parse, the grammar can give a property an empty name.
+    return None if ident is None or ident.start_byte == ident.end_byte else ident
+
+
+def _starts_on_opening_line(function) -> bool:
+    """Whether a lambda or an anonymous function has code on the line it opens on; an empty one has its closing brace."""
+
+    body = child_of_type(function, "function_body") or function
+    code = child_of_type(body, "statements") or body.children[-1]
+    return start_line(code) == start_line(function)
+
+
+def _shares_creation_line(node) -> bool:
+    """Whether creating a property runs a line that holds code of a function in its value.
+
+    A function inside another is created when that one runs, and one in an
+    anonymous object's body when a member of the object does, or as part of
+    the object's own class; those in the object's arguments count. The line of
+    a delegated property's lambda is credited to its getter.
+    """
+
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if current.type in _LAMBDAS:
+            if _starts_on_opening_line(current):
+                return True
+        elif current.type not in _NOT_VALUE | {"property_delegate", "class_body"}:
+            stack.extend(current.children)
+    return False
+
+
+# How the name of each kind of function is found; None when the node is not one.
+_IDENTS = {"function_declaration": _function_ident, "property_declaration": _property_ident}
+
+
 def _package(data: bytes, root) -> str | None:
     header = child_of_type(root, "package_header")
     ident = child_of_type(header, "identifier") if header is not None else None
@@ -104,10 +166,14 @@ class _Reader:
     def _jvm_class(self, chain: list[str]) -> str:
         return ".".join(part for part in (self.package, "$".join(chain or [self.facade])) if part)
 
-    def read(self, node) -> None:
-        ident = child_of_type(node, "simple_identifier")
-        if ident is None or child_of_type(node, "function_body") is None:
-            return
+    def read(self, node) -> bool:
+        """Whether `node` is a function, which it then adds to those found."""
+
+        find = _IDENTS.get(node.type)
+        ident = find(node) if find is not None else None
+        if ident is None:
+            return False
+        is_property = node.type == "property_declaration"
         self.found.append(
             Function(
                 name=node_text(self.data, ident),
@@ -116,8 +182,11 @@ class _Reader:
                 end_line=end_line(node),
                 path=self.path,
                 jvm_class=self._jvm_class(_type_chain(self.data, node)),
+                named_by_lambdas=is_property,
+                shares_creation_line=is_property and _shares_creation_line(node),
             )
         )
+        return True
 
 
 def _functions(source: str, path: str) -> tuple[list[Function], bool]:
@@ -126,10 +195,7 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
-        if node.type == "function_declaration":
-            reader.read(node)
-            continue
-        if node.type in _NESTING:
+        if reader.read(node) or node.type in _NESTING or node.type == "function_declaration":
             continue
         stack.extend(reversed(node.children))
     return reader.found, tree.root_node.has_error

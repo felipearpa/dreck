@@ -108,6 +108,186 @@ def test_given_a_class_absent_from_the_report_when_scoring_then_its_function_sco
     assert len(captured.err.splitlines()) == 1
 
 
+PROPERTIES = """\
+package demo
+
+val state = hold {
+    1
+}
+val stateFlow = hold {
+    1
+}
+val lazily by lazy { 1 }
+val runner = object : Runnable { override fun run() {} }
+val same = hold {
+    1
+}
+fun same() = hold { 1 }
+val sameLazily by lazy { 1 }
+fun sameLazily() = 1
+val mangled = hold {
+    1
+}
+fun mangled(id: Id) = hold { id }
+val suffixed = hold {
+    1
+}
+internal fun suffixed() = hold { 1 }
+
+object Registry {
+    val entries = hold {
+        1
+    }
+    fun lookup() = 1
+}
+
+class Board {
+    companion object {
+        val shared = hold {
+            1
+        }
+    }
+}
+"""
+
+
+def test_given_properties_when_scoring_then_only_the_methods_of_their_lambdas_count(tmp_path, monkeypatch, capsys):
+    # The names the Kotlin compiler gives: the lambda of a companion object's property goes to the class around it.
+    # No lambda has code on the line it opens on, but the delegates', so the names alone decide.
+    write(tmp_path, "Board.kt", PROPERTIES)
+    report = {
+        "demo/BoardKt": [
+            ("getState", 0, 100),
+            ("getState$annotations", 0, 100),
+            ("state$lambda$0", 1, 1),
+            ("state$lambda$1", 1, 0),
+            ("state$lambda$0$inner", 1, 0),
+            ("stateFlow$lambda$0", 0, 3),
+            ("lazily_delegate$lambda$0", 3, 1),
+            ("same", 0, 2),
+            ("same$lambda$0", 0, 2),
+            ("sameLazily", 0, 2),
+            ("sameLazily_delegate$lambda$0", 1, 0),
+            ("mangled-Xk2a9", 0, 1),
+            ("mangled$lambda$0", 0, 1),
+            ("suffixed$main", 0, 1),
+            ("suffixed$lambda$0", 0, 1),
+        ],
+        "demo/BoardKt$runner$1": [("run", 0, 9)],
+        "demo/Registry": [("entries$lambda$0", 0, 1)],
+        "demo/Board": [("shared$lambda$0", 0, 1)],
+        "demo/Board$Companion": [("getShared", 0, 1)],
+    }
+    write(tmp_path, "report.xml", kover(report))
+    monkeypatch.chdir(tmp_path)
+
+    assert run(["--coverage-report", "report.xml"]) == 0
+
+    captured = capsys.readouterr()
+    assert {place: coverage for place, (coverage, _crap) in scores(captured.out).items()} == {
+        ("state", 3): "25.0%",
+        ("stateFlow", 6): "100.0%",
+        ("lazily", 9): "25.0%",
+        ("runner", 10): "-",
+        # Nothing tells a lambda of the property from one of the function that shares its name.
+        ("same", 11): "-",
+        ("same", 14): "100.0%",
+        ("sameLazily", 15): "0.0%",
+        ("sameLazily", 16): "100.0%",
+        ("mangled", 17): "-",
+        ("mangled", 20): "100.0%",
+        ("suffixed", 21): "-",
+        ("suffixed", 24): "100.0%",
+        ("entries", 27): "100.0%",
+        ("lookup", 30): "0.0%",
+        ("shared", 35): "-",
+    }
+    assert len(captured.err.splitlines()) == 1
+
+
+def test_given_a_lambda_on_the_line_that_creates_it_when_scoring_then_a_covered_line_without_a_method_line_tells_nothing(
+    tmp_path, monkeypatch, capsys
+):
+    write(tmp_path, "Board.kt", """\
+package demo
+
+@Suppress("unused")
+private val one = hold { 1 }
+private val several = hold {
+    1
+}
+private fun named() = hold { 1 }
+private val both = listOf(
+    hold { 1 },
+    hold {
+        1
+    },
+)
+""")
+    monkeypatch.chdir(tmp_path)
+
+    def report(name: str, missed: int, covered: int, line: str = "") -> str:
+        methods = ("one$lambda$0", "several$lambda$0", "named$lambda$0")
+        text = kover({"demo/BoardKt": [(method, missed, covered) for method in methods]})
+        write(tmp_path, name, text.replace("<method ", f"<method {line} "))
+        return name
+
+    def coverages(*reports: str) -> list[str]:
+        assert run([arg for name in reports for arg in ("--coverage-report", name)]) == 0
+        found = {name: coverage for (name, _line), (coverage, _crap) in scores(capsys.readouterr().out).items()}
+        return [found["one"], found["several"], found["named"]]
+
+    # A lambda Kover says is not covered does not make up for one it says is, even when only a part of it is.
+    write(tmp_path, "apart.xml", kover({"demo/BoardKt": [("both$lambda$0", 0, 1), ("both$lambda$1", 1, 0), ("one$lambda$0", 2, 1)]}))
+    assert run(["--coverage-report", "apart.xml"]) == 0
+    found = {name: coverage for (name, _line), (coverage, _crap) in scores(capsys.readouterr().out).items()}
+    assert (found["both"], found["one"]) == ("-", "-")
+
+    created, unloaded = report("created.xml", 0, 1), report("unloaded.xml", 1, 0)
+    ran, not_run = report("ran.xml", 0, 4, 'line="4"'), report("not_run.xml", 4, 0, 'line="4"')
+    assert coverages(created) == ["-", "100.0%", "100.0%"]
+    assert coverages(unloaded) == ["0.0%", "0.0%", "0.0%"]
+    assert coverages(ran) == ["100.0%", "100.0%", "100.0%"]
+    assert coverages(not_run) == ["0.0%", "0.0%", "0.0%"]
+    # The report that gives the method's line decides alone.
+    assert coverages(created, not_run) == ["0.0%", "20.0%", "20.0%"]
+    assert coverages(created, ran) == ["100.0%", "100.0%", "100.0%"]
+    assert coverages(unloaded, ran) == ["80.0%", "80.0%", "80.0%"]
+
+
+def test_given_a_property_no_method_names_when_scoring_then_only_its_own_score_differs_from_that_of_any_function(
+    tmp_path, monkeypatch, capsys
+):
+    write(tmp_path, "Theme.kt", "package demo\n\nval local = holder { 1 }\n")
+    write(tmp_path, "Board.kt", "package demo\n\nfun open() = 1\n")
+    write(tmp_path, "theme.xml", kover({"demo/ThemeKt": [("getLocal", 0, 1)]}))
+    write(tmp_path, "other.xml", kover({"other/Thing": [("tick", 0, 1)]}))
+    monkeypatch.chdir(tmp_path)
+    commit_all(tmp_path)
+    write(tmp_path, "Theme.kt", "package demo\n\nval local = holder { 2 }\n")
+
+    def printed(report: str, *arguments: str) -> tuple[dict, list[str]]:
+        assert run([*arguments, "--coverage-report", report]) == 0
+        captured = capsys.readouterr()
+        coverages = {name: coverage for (name, _line), (coverage, _crap) in scores(captured.out).items()}
+        return coverages, [line.split(";")[0] for line in captured.err.splitlines()[:-1]]
+
+    warnings = [
+        "dreck: --coverage-report other.xml: matches none of the files being scored",
+        "dreck: Kotlin: coverage and CRAP show -",
+    ]
+    # The report holds the property's class alone, which is enough to cover Kotlin.
+    assert printed("theme.xml") == ({"local": "-", "open": "0.0%"}, [])
+    assert printed("other.xml") == ({"local": "-", "open": "-"}, warnings)
+    for narrowed in ("--changed", "--changed-functions", "Theme.kt"):
+        assert printed("theme.xml", narrowed) == ({"local": "-"}, [])
+        assert printed("other.xml", narrowed) == ({"local": "-"}, warnings)
+    write(tmp_path, "Theme.kt", "package demo\n\nval local = holder { 1 }\n")
+    write(tmp_path, "Board.kt", "package demo\n\nfun open() = 2\n")
+    for narrowed in ("--changed", "--changed-functions"):
+        assert printed("theme.xml", narrowed) == ({"open": "0.0%"}, [])
+
+
 def test_given_reports_by_path_when_scoring_then_they_add_up_and_each_file_is_read_once(board, capsys):
     write(board, "reports/top.xml", kover({"demo/BoardKt": [("place", 0, 4)]}))
     write(board, "reports/app/kover.data", kover({"demo/Board": [("tick", 1, 1)]}))

@@ -21,5 +21,5 @@ The files selected for a `--changed` run that git does not report as changed. dr
 _Avoid_: Unscored files, context files
 
 **Unscored**:
-Said of a function that has a complexity but no coverage or CRAP, because no coverage report covers its language. It is still printed, with `-` for both. A function with 0% coverage is scored.
+Said of a function that has a complexity but no coverage or CRAP, because no coverage report covers its language or, for a property that holds a function, because the report does not tell whether it ran. It is still printed, with `-` for both. A function with 0% coverage is scored.
 _Avoid_: Unmeasured, untested, uncovered
