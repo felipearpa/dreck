@@ -67,15 +67,15 @@ Options:
                             Cobertura record of a file beats an LCOV one.
                             Once a report holds one of a language's
                             classes or files, a function of it the reports
-                            leave out scores 0%, but in some languages a
-                            property holding a function prints - when they
-                            cannot tell whether that function ran. A
-                            language none of whose classes or files is in a
-                            given report prints - for coverage and CRAP,
-                            with one hint on standard error naming the
-                            reports to pass for it. A given path that holds
-                            none of the selected files' functions is named
-                            in a warning.
+                            leave out scores 0%, but a property holding a
+                            function prints - when they cannot tell
+                            whether that function ran. A language none of
+                            whose classes or files is in a given report
+                            prints - for coverage and CRAP, with one hint
+                            on standard error naming the reports to pass
+                            for it. A given path that holds none of the
+                            selected files' functions is named in a
+                            warning.
 
 Arguments:
   path            File or folder to score instead of the current directory.

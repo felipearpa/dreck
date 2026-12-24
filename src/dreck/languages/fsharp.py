@@ -20,6 +20,8 @@ functions, are not functions. In a block that no function contains, such as a
 `do` or an `if` of a module, a `let` function is still one and a value is a
 local variable, even when it is a lambda. A `let` with arguments whose name
 starts with a capital letter is read as a union case pattern, not a function.
+A value's coverage is that of the methods the compiler makes for the functions
+in it, a `let` function included, not of the code that creates it.
 A `let` that is not a function, there or in a module, leaves the named
 functions and the object expressions' members in it with no function around
 them, so each is a function itself.
@@ -28,10 +30,13 @@ Node names are those of the F# grammar shipped in tree-sitter-language-pack
 1.25.2.
 """
 
+import re
+from collections.abc import Iterator
 from pathlib import PurePosixPath
 
-from dreck.coverage import BY_FILE_LINES
-from dreck.model import Function
+from dreck.coverage import by_file_lines_and_methods
+from dreck.methods import Method, Origin
+from dreck.model import Block, Function
 from dreck.spec import LanguageSpec
 from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, parse, start_line
 
@@ -46,6 +51,9 @@ _LOGIC = {"&&", "||"}
 _MATCHES = {"match_expression", "function_expression"}
 # An object expression's members carry logic as a lambda does.
 _FUNCTION_VALUES = ("fun_expression", "function_expression", "object_expression")
+_WRAPPERS = {"paren_expression", "begin_end_expression", "typecast_expression"}
+# What can end a line of code without running anything there. The grammar adds a `;` between lines of a list.
+_CLOSERS = {")", "}", "]", "|]", "|}", ";"}
 _MODULES = {"file", "namespace", "named_module", "module_defn"}
 # What the grammar can put between a module and its `let`: a `use`, which holds what follows it, an `#if`,
 # and, after a line it cannot parse, an error or an expression that takes the next lines for arguments.
@@ -138,20 +146,28 @@ def _named_function(data: bytes, name) -> str | None:
     return None if text.split(".")[-1][:1].isupper() else text
 
 
+def _name_pattern(left):
+    pattern = child_of_type(left, "identifier_pattern", "attribute_pattern")
+    if pattern is not None and pattern.type == "attribute_pattern":
+        return child_of_type(pattern, "identifier_pattern")
+    return pattern
+
+
 def _function_name(data: bytes, left) -> str | None:
+    """The name of a `let` that takes arguments, or None for any other."""
+
+    if left.type == "value_declaration_left":
+        # The grammar reads some functions with a return type, `let f x : T =`,
+        # as a value whose pattern is the name followed by its arguments.
+        pattern = _name_pattern(left)
+        takes_arguments = pattern is not None and pattern.named_child_count > 1
+        return _named_function(data, pattern.named_children[0]) if takes_arguments else None
     name = child_of_type(left, *_NAME_NODES)
     if name is None:
         return None
     if name.type == "identifier":
         return _named_function(data, name)
     return _pattern_name(data, name)
-
-
-def _name_pattern(left):
-    pattern = child_of_type(left, "identifier_pattern", "attribute_pattern")
-    if pattern is not None and pattern.type == "attribute_pattern":
-        return child_of_type(pattern, "identifier_pattern")
-    return pattern
 
 
 def _is_local(defn) -> bool:
@@ -167,22 +183,14 @@ def _is_local(defn) -> bool:
 
 
 def _value_name(data: bytes, left, body) -> str | None:
-    pattern = _name_pattern(left)
-    if pattern is None:
+    """The name of a value that holds a function, or None for any other `let`."""
+
+    pattern = _name_pattern(left) if left.type == "value_declaration_left" else None
+    if pattern is None or pattern.named_child_count > 1:
         return None
-    # The grammar reads some functions with a return type, `let f x : T =`,
-    # as a value whose pattern is the name followed by its arguments.
-    if pattern.named_child_count > 1:
-        return _named_function(data, pattern.named_children[0])
     if _is_local(left.parent) or not any(nodes_of_type(body, *_FUNCTION_VALUES)):
         return None
     return node_text(data, pattern)
-
-
-def _binding_name(data: bytes, left, body) -> str | None:
-    if left.type == "function_declaration_left":
-        return _function_name(data, left)
-    return _value_name(data, left, body)
 
 
 def _bindings(defn):
@@ -200,6 +208,84 @@ def _bindings(defn):
             left = None
 
 
+def _code(nodes) -> list:
+    """The nodes that are code: a comment or a compiler directive can be among the children of any other."""
+
+    return [node for node in nodes if not node.is_extra]
+
+
+def _code_end(node) -> int:
+    """The last line of a node's code: a comment below it can be in the node."""
+
+    while code := _code(node.children):
+        node = code[-1]
+    return end_line(node)
+
+
+def _code_line(node) -> int:
+    """The first line of what a lambda or an object expression runs."""
+
+    if node.type == "fun_expression":
+        # What it runs is last, after the arrow.
+        code = next(reversed(_code(node.children)), None)
+    elif node.type == "object_expression":
+        code = next(nodes_of_type(node, "member_defn"), None)
+    else:
+        code = None
+    return start_line(code or node)
+
+
+def _own_blocks(data: bytes, node) -> Iterator[Block]:
+    """The functions `node` itself is or declares: a lambda, an object expression, or the `let` functions of a value."""
+
+    if node.type in _FUNCTION_VALUES:
+        # `fun a -> fun b -> …` compiles to one method.
+        if node.parent.type != "fun_expression":
+            yield Block(start_line(node), _code_end(node), _code_line(node))
+    elif node.type == "function_or_value_defn":
+        for start, left, body in _bindings(node):
+            if _function_name(data, left) is not None:
+                yield Block(start_line(start), _code_end(body), start_line(body))
+
+
+def _is_compiled_apart(node) -> bool:
+    """Whether the compiler makes methods, named as a lambda's are, for code that is not in a lambda."""
+
+    if node.type in {"list_expression", "array_expression"}:
+        # One with a `yield!` can be a sequence, made by a class of its own. One in a function or a `let` is of a list there.
+        within = nodes_of_type(node, "prefixed_expression", outside=(*_FUNCTION_VALUES, "function_or_value_defn"))
+        return any(child_of_type(it, "yield!") for it in within)
+    return node.type == "ce_expression" or (node.type == "prefixed_expression" and child_of_type(node, "lazy") is not None)
+
+
+def _blocks(data: bytes, value) -> tuple[tuple[Block, ...], frozenset[int]]:
+    """The functions in a value, at any depth, and the lines with code that is
+    compiled apart and in none of them. The line a function opens on, in such
+    code, is one: that code creates it there."""
+
+    blocks: list[Block] = []
+    shared: set[int] = set()
+    stack = [(value, False, False)]
+    while stack:
+        node, inside, apart = stack.pop()
+        own = list(_own_blocks(data, node))
+        blocks.extend(own)
+        apart = not inside and (apart or _is_compiled_apart(node))
+        if apart and (own or (not node.children and node.type not in _CLOSERS)):
+            shared.add(start_line(node))
+        inside = inside or bool(own)
+        stack.extend((child, inside, apart) for child in reversed(_code(node.children)))
+    return tuple(blocks), frozenset(shared)
+
+
+def _is_just_a_lambda(body) -> bool:
+    """Whether a value is a lambda, also in parentheses or with its type. The compiler makes a method of it, as of a `let` function."""
+
+    while body.type in _WRAPPERS and child_of_type(body, ":>", ":?>") is None and (code := _code(body.named_children)):
+        body = code[0]
+    return body.type in {"fun_expression", "function_expression"}
+
+
 def _member_name(data: bytes, defn) -> str | None:
     name = child_of_type(defn, "property_or_ident")
     if name is None:
@@ -215,7 +301,7 @@ class _Reader:
         self.is_decision = _decision_test(data)
         self.found: list[Function] = []
 
-    def add(self, name: str, first, last, body) -> None:
+    def add(self, name: str, first, last, body, **held) -> None:
         self.found.append(
             Function(
                 name=name,
@@ -223,15 +309,20 @@ class _Reader:
                 start_line=start_line(first),
                 end_line=end_line(last),
                 path=self.path,
+                **held,
             )
         )
 
     def read_let(self, defn) -> list:
         unread = []
         for start, left, body in _bindings(defn):
-            name = _binding_name(self.data, left, body)
-            if name is not None:
-                self.add(name, start, body, body)
+            function = _function_name(self.data, left)
+            value = _value_name(self.data, left, body)
+            if function is not None:
+                self.add(function, start, body, body)
+            elif value is not None:
+                blocks, shared = _blocks(self.data, body)
+                self.add(value, start, body, body, blocks=blocks, shared_lines=shared, is_just_a_lambda=_is_just_a_lambda(body))
             else:
                 unread.append(body)
         return unread
@@ -264,6 +355,27 @@ def _functions(source: str, path: str) -> tuple[list[Function], bool]:
     return reader.found, tree.root_node.has_error
 
 
+# The compiler names what it makes for a function in a value after the function's line: a class
+# (`names@12`, `names@12-1`), or a method of the module for some `let` functions of an optimized build.
+_MADE_AT = re.compile(r"@(\d+)(?:-\d+)?(?![\w@-])")
+# Methods that create a value or read it: constructors and property accessors.
+_NOT_CODE = re.compile(r"^\.c?ctor$|^[gs]et_")
+
+
+def _origin(function: Function, method: Method) -> Origin | None:
+    """The line a method was made for a function in the value on. A value that is
+    just a lambda is a method, under a name that can differ from the source's:
+    `op_PlusDot` for `(+.)`, or what `CompiledName` says. One named as an
+    accessor is told from a property's by the value having that very name."""
+
+    made = _MADE_AT.findall(method.owner) or _MADE_AT.findall(method.name)
+    if made:
+        return Origin(int(made[-1]), is_value=False)
+    if function.is_just_a_lambda and (method.name == function.name.strip("`") or not _NOT_CODE.search(method.name)):
+        return Origin(function.blocks[0].start, is_value=True)
+    return None
+
+
 # .NET build output, and test projects and folders.
 _BUILD = frozenset({"bin", "obj"})
 _TESTS = frozenset({"test", "tests"})
@@ -285,6 +397,6 @@ SPEC = LanguageSpec(
     skips=_skips,
     functions=_functions,
     reports="the Cobertura reports of dotnet test",
-    lookup=BY_FILE_LINES,
+    lookup=by_file_lines_and_methods(_origin),
     prunes=_BUILD,
 )

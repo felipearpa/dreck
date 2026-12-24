@@ -20,7 +20,8 @@ from urllib.parse import unquote
 
 from dreck import llvm
 from dreck.lcov import Record, outcomes_percent, read_lcov
-from dreck.lines import Call, Lines, blocks_percent, percent
+from dreck.lines import Call, Lines, Method, blocks_percent, percent
+from dreck.methods import Origins, methods_percent
 from dreck.model import Function
 from dreck.paths import display_path
 
@@ -30,7 +31,7 @@ class ReportError(Exception):
     or is Xcode derived data that cannot be converted."""
 
 
-class Method(NamedTuple):
+class JvmMethod(NamedTuple):
     """One JVM method's instruction counts. `has_line` says whether the report gives its first
     line, as JaCoCo's does. Kover's does not, and credits each line to one method alone."""
 
@@ -49,7 +50,7 @@ class Reports:
     into folders, so a short path cannot take a longer file's record.
     """
 
-    methods: dict[str, list[Method]] = field(default_factory=dict)
+    methods: dict[str, list[JvmMethod]] = field(default_factory=dict)
     lcov: dict[str, Record] = field(default_factory=dict)
     counts: llvm.Counts = field(default_factory=dict)
     cobertura: dict[str, Lines] = field(default_factory=dict)
@@ -66,8 +67,9 @@ class Reports:
             self.counts.setdefault(path, llvm.FileCounts()).add(counts)
         for path, record in other.cobertura.items():
             into = self.cobertura.setdefault(path, Lines())
-            for number, (covered, _total) in record.items():
-                _merge_line(into, number, covered, record.branches.get(number))
+            _merge(into, record)
+            for method, lines in record.methods.items():
+                _merge(into.methods.setdefault(method, Lines()), lines)
 
     @cached_property
     def files(self) -> dict[str, Lines]:
@@ -137,7 +139,7 @@ def _of_lambdas(name: str, methods: list[str]) -> set[str]:
     return delegates if _of_function(name, methods) - values else values | delegates
 
 
-def _telling(methods: list[Method]) -> list[Method]:
+def _telling(methods: list[JvmMethod]) -> list[JvmMethod]:
     """The methods that tell whether a lambda sharing its creation line ran.
 
     One without a line of its own reads as covered once the lambda is
@@ -304,21 +306,36 @@ BY_FILE_LINES = Lookup(
 BY_FILE_OUTCOMES_AND_CALLS = replace(BY_FILE_LINES, percent=_outcomes_percent)
 
 
-def by_file_lines_and_blocks(is_block: Callable[[str], bool]) -> Lookup:
-    """As BY_FILE_LINES, but a function with `blocks` is scored by the lines inside them.
-
-    When the reports leave out one of its blocks, or its whole file, they cannot tell whether it ran.
-    `is_block` tells, by the name a report gives a function, whether it is such a block.
-    """
+def _unless_blocks(share: Callable[[Lines, Function], float | None]) -> Lookup:
+    """As BY_FILE_LINES, but `share` scores a function with `blocks`. When it
+    answers None, or the reports leave out the function's file, they cannot tell whether it ran."""
 
     def found(reports: Reports, function: Function) -> float | Untold | None:
         if not function.blocks:
             return _lines_percent(reports, function)
         record = reports.record(function.path)
-        share = None if record is None else blocks_percent(record, function, is_block)
-        return Untold.CANNOT_TELL if share is None else share
+        told = None if record is None else share(record, function)
+        return Untold.CANNOT_TELL if told is None else told
 
     return replace(BY_FILE_LINES, percent=found)
+
+
+def by_file_lines_and_blocks(is_block: Callable[[str], bool]) -> Lookup:
+    """As BY_FILE_LINES, but a function with `blocks` is scored by the lines inside them.
+
+    `is_block` tells, by the name a report gives a function, whether it is such a block.
+    """
+
+    return _unless_blocks(lambda record, function: blocks_percent(record, function, is_block))
+
+
+def by_file_lines_and_methods(origins: Origins) -> Lookup:
+    """As BY_FILE_LINES, but a function with `blocks` is scored by the methods a compiler made for them.
+
+    `origins` tells where a listed method comes from.
+    """
+
+    return _unless_blocks(lambda record, function: methods_percent(record, function, origins))
 
 
 _DOCTYPE = re.compile(r"<!DOCTYPE[^>]*>", re.IGNORECASE)
@@ -340,7 +357,7 @@ def read_jacoco(text: str) -> Reports:
         for method in class_node:
             counts = _counter(method) if method.tag == "method" else None
             if counts is not None:
-                reports.methods.setdefault(name, []).append(Method(method.get("name", ""), *counts, method.get("line") is not None))
+                reports.methods.setdefault(name, []).append(JvmMethod(method.get("name", ""), *counts, method.get("line") is not None))
     return reports
 
 
@@ -387,9 +404,30 @@ def _merge_line(record: Lines, number: int, covered: int, branch: tuple[int, int
     record.branches[number] = (max(current[0], branch[0]), max(current[1], branch[1]))
 
 
+def _merge(into: Lines, lines: Lines) -> None:
+    for number, (covered, _total) in lines.items():
+        _merge_line(into, number, covered, lines.branches.get(number))
+
+
+def _read_line(line) -> tuple[int, int, tuple[int, int] | None]:
+    """A line's number, whether it ran, as 1 or 0, and its conditions."""
+
+    return int(line.get("number") or "0"), 1 if int(line.get("hits") or "0") > 0 else 0, _condition_coverage(line)
+
+
+def _read_methods(class_node, record: Lines, own_counts: bool) -> None:
+    for node in class_node.iterfind("methods/method"):
+        method = Method(class_node.get("name", ""), node.get("name", ""), node.get("signature", ""), own_counts)
+        for line in node.iter("line"):
+            _merge_line(record.methods.setdefault(method, Lines()), *_read_line(line))
+
+
 def read_cobertura(text: str, root: Path) -> tuple[dict[str, Lines], bool]:
     """Files keyed by their path relative to `root`, classes that name one file
     merged, and whether a branch line that ran has no `condition-coverage`.
+
+    Only the Microsoft collector counts the lines of each method apart, and
+    only its reports leave `sources` out, which the format asks for.
 
     A solution-wide `dotnet test` merges its test projects' reports and drops
     that value on lines more than one project reached.
@@ -397,18 +435,19 @@ def read_cobertura(text: str, root: Path) -> tuple[dict[str, Lines], bool]:
 
     found: dict[str, Lines] = {}
     lacking = False
-    for class_node in ET.fromstring(text.lstrip("\ufeff")).iter("class"):
+    tree = ET.fromstring(text.lstrip("\ufeff"))
+    own_counts = tree.find("sources") is None
+    for class_node in tree.iter("class"):
         key = _cobertura_key(class_node.get("filename", ""), root)
         if key is None:
             continue
         record = found.setdefault(key, Lines())
         for line in class_node.iter("line"):
-            number = int(line.get("number") or "0")
-            covered = 1 if int(line.get("hits") or "0") > 0 else 0
-            branch = _condition_coverage(line)
+            number, covered, branch = _read_line(line)
             if branch is None and covered and line.get("branch", "").lower() == "true":
                 lacking = True
             _merge_line(record, number, covered, branch)
+        _read_methods(class_node, record, own_counts)
     return found, lacking
 
 

@@ -1,0 +1,1357 @@
+<coverage version="1.9">
+	<packages>
+		<package name="lib">
+			<classes>
+				<class name="Demo.Values" filename="Values.fs">
+					<methods>
+						<method name="one" signature="()">
+							<lines>
+								<line number="5" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="hold" signature="(Microsoft.FSharp.Core.FSharpFunc&lt;int, int&gt;)">
+							<lines>
+								<line number="6" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="pick" signature="(int, Microsoft.FSharp.Core.FSharpFunc&lt;int, int&gt;, Microsoft.FSharp.Core.FSharpFunc&lt;int, int&gt;)">
+							<lines>
+								<line number="7" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="directNever" signature="(int)">
+							<lines>
+								<line number="66" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="directRan" signature="(int)">
+							<lines>
+								<line number="67" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="directArmsRan" signature="(int)">
+							<lines>
+								<line number="71" hits="1" branch="False" />
+								<line number="72" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="directNestedRan" signature="(int)">
+							<lines>
+								<line number="76" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="77" hits="0" branch="False" />
+								<line number="79" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="odd name" signature="(int)">
+							<lines>
+								<line number="81" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="asyncInside" signature="(int)">
+							<lines>
+								<line number="162" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="besideAsync" signature="(Microsoft.FSharp.Control.FSharpAsync&lt;int&gt;, Microsoft.FSharp.Core.FSharpFunc&lt;int, int&gt;)">
+							<lines>
+								<line number="189" hits="1" branch="False" />
+								<line number="190" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="besideLazy" signature="(Microsoft.FSharp.Core.FSharpFunc&lt;int, int&gt;, System.Lazy&lt;int&gt;)">
+							<lines>
+								<line number="193" hits="1" branch="False" />
+								<line number="194" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="genericNever" signature="&lt;a&gt;()">
+							<lines>
+								<line number="214" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="genericRan" signature="&lt;a&gt;()">
+							<lines>
+								<line number="215" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="genericThreeNever" signature="&lt;a&gt;()">
+							<lines>
+								<line number="218" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="Renamed" signature="(int)">
+							<lines>
+								<line number="223" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="RenamedToo" signature="(int)">
+							<lines>
+								<line number="226" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="op_PlusDot" signature="(int, int)">
+							<lines>
+								<line number="228" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="|Small|_|" signature="(int)">
+							<lines>
+								<line number="229" hits="1" branch="True" condition-coverage="50% (1/2)" />
+							</lines>
+						</method>
+						<method name="typedRan" signature="(int)">
+							<lines>
+								<line number="230" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="noteBeforeRan" signature="(int)">
+							<lines>
+								<line number="256" hits="1" branch="False" />
+								<line number="257" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="get_direct" signature="(int)">
+							<lines>
+								<line number="271" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="set_direct" signature="(int)">
+							<lines>
+								<line number="272" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="get_odd name" signature="(int)">
+							<lines>
+								<line number="343" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lineNever@9" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="9" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lineRan@10" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="10" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lineIfNever@11" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="11" hits="0" branch="True" condition-coverage="0% (0/2)" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lineIfRan@12" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="12" hits="1" branch="True" condition-coverage="50% (1/2)" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.threeNever@15" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="16" hits="0" branch="False" />
+								<line number="17" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.threeRan@20" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="21" hits="1" branch="False" />
+								<line number="22" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.threeIfNever@25" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="26" hits="0" branch="False" />
+								<line number="27" hits="0" branch="True" condition-coverage="0% (0/2)" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.threeIfRan@30" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="31" hits="1" branch="False" />
+								<line number="32" hits="1" branch="True" condition-coverage="50% (1/2)" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.firstOfTwoRan@37" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="38" hits="1" branch="False" />
+								<line number="39" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.firstOfTwoRan@40-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="41" hits="0" branch="False" />
+								<line number="42" hits="0" branch="False" />
+								<line number="43" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.sameLineFirstRan@45" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="45" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.sameLineFirstRan@45-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="45" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.inner@49" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="49" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.nestedNever@48" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="49" hits="0" branch="False" />
+								<line number="50" hits="0" branch="True" condition-coverage="0% (0/2)" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.inner@54-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="54" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.nestedOuterRan@53" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="54" hits="1" branch="False" />
+								<line number="55" hits="1" branch="True" condition-coverage="50% (1/2)" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.inner@60-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="61" hits="0" branch="False" />
+								<line number="62" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.nestedThreeOuterRan@58" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="59" hits="1" branch="False" />
+								<line number="60" hits="1" branch="False" />
+								<line number="64" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lastArmRan@85" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="86" hits="0" branch="False" />
+								<line number="87" hits="0" branch="False" />
+								<line number="88" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.objectNever@91" filename="Values.fs">
+					<methods>
+						<method name="System.IDisposable.Dispose" signature="()">
+							<lines>
+								<line number="93" hits="0" branch="False" />
+								<line number="94" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.objectFirstRan@97" filename="Values.fs">
+					<methods>
+						<method name="System.IFormattable.ToString" signature="(string, System.IFormatProvider)">
+							<lines>
+								<line number="99" hits="1" branch="False" />
+								<line number="100" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="System.IDisposable.Dispose" signature="()">
+							<lines>
+								<line number="103" hits="0" branch="False" />
+								<line number="104" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.seqAroundNever@111-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="111" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.seqAroundNever@108" filename="Values.fs">
+					<methods>
+						<method name="GenerateNext" signature="(ref System.Collections.Generic.IEnumerable&lt;int&gt;)">
+							<lines>
+								<line number="108" hits="1" branch="False" />
+								<line number="110" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="111" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.seqAroundRan@117-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="117" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.seqAroundRan@116" filename="Values.fs">
+					<methods>
+						<method name="GenerateNext" signature="(ref System.Collections.Generic.IEnumerable&lt;int&gt;)">
+							<lines>
+								<line number="116" hits="1" branch="False" />
+								<line number="117" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncLineNotRun@120-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="120" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncLineNotRun@120" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="120" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncLineAroundNever@121-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="121" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncLineAroundNever@121" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="121" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundNever@125-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="125" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundNever@126-4" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="126" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundNever@126-3" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="126" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundNever@126" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="125" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundThreeNever@131-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="131" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundThreeNever@134-4" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="135" hits="0" branch="False" />
+								<line number="136" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundThreeNever@133-3" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="133" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundThreeNever@134" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="131" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundThreeRan@141-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="141" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundThreeRan@143-4" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="144" hits="1" branch="False" />
+								<line number="145" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundThreeRan@143-3" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="143" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncAroundThreeRan@143" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="141" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.Pipe #1 input at line 151@151" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="151" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncLoopAroundNever@150-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="151" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncLoopAroundNever@150" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="150" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncBesideRan@155" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="156" hits="1" branch="False" />
+								<line number="157" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncBesideRan@158-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="158" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncBesideRan@158-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="158" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lazyAroundNever@167-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="167" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lazyAroundNever@167" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="167" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.inlinedBesideRan@173" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="174" hits="1" branch="False" />
+								<line number="175" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.inlinedInAsync@177" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="177" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.creationIfNever@179" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="179" hits="0" branch="True" condition-coverage="0% (0/2)" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.step@182" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="182" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.localRan@184" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="185" hits="1" branch="False" />
+								<line number="186" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncBeforeNever@196" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="196" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncBeforeNever@196-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="196" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lazyAfterNever@197" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="197" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lazyAfterNever@197-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="197" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.seqBeforeNever@198" filename="Values.fs">
+					<methods>
+						<method name="GenerateNext" signature="(ref System.Collections.Generic.IEnumerable&lt;int&gt;)">
+							<lines>
+								<line number="198" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.seqBeforeNever@198-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="198" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncBeforeThreeNever@201" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="201" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncBeforeThreeNever@201-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="202" hits="0" branch="False" />
+								<line number="203" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncBeforeThreeRan@206" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="206" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncBeforeThreeRan@206-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="207" hits="1" branch="False" />
+								<line number="208" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lazyClosingNever@211" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="212" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.lazyClosingNever@212-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="212" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.castNever@231" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="231" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.changingNever@232" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="232" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.changingRan@233" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="233" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.noteAfterRan@238-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="239" hits="1" branch="False" />
+								<line number="240" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.noteAfterRan@238" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="237" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.noteAfterArrowNever@244" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="244" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.noteAfterArrowNever@244-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="245" hits="0" branch="False" />
+								<line number="246" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.noteAfterArrowRan@249" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="249" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.noteAfterArrowRan@249-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="250" hits="1" branch="False" />
+								<line number="251" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.noteLastNever@260" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="261" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.noteLastRan@266" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="267" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.get_heldNever@273" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="273" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldBeforeNever@275" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="275" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldBeforeNever@275-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="275" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldInArrayNever@276" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="276" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldInArrayNever@276-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="276" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldBeforeThreeRan@279" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="279" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldBeforeThreeRan@279-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="280" hits="1" branch="False" />
+								<line number="281" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.listRan@283" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="283" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.listInAsyncRan@288-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="289" hits="1" branch="False" />
+								<line number="290" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.listInAsyncRan@288" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="287" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.arrayInAsyncRan@296-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="297" hits="1" branch="False" />
+								<line number="298" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.arrayInAsyncRan@296" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="295" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.recordInAsyncRan@304-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="305" hits="1" branch="False" />
+								<line number="306" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.recordInAsyncRan@304" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="303" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.step@312-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="312" hits="0" branch="False" />
+								<line number="313" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.functionInAsyncNever@315-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="316" hits="0" branch="False" />
+								<line number="317" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.functionInAsyncNever@311" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="315" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.step@323-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="323" hits="1" branch="False" />
+								<line number="324" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.functionInAsyncRan@326-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="327" hits="1" branch="False" />
+								<line number="328" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.functionInAsyncRan@322" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="326" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldInsideNever@331" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="331" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldInsideRan@332" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="332" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.step@335-3" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="335" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldInFunctionNever@336" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="336" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.step@339-4" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="339" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldInFunctionRan@340" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="340" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.yieldAroundNever@342" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="342" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.Box" filename="Values.fs">
+					<methods>
+						<method name=".ctor" signature="()">
+							<lines>
+								<line number="346" hits="1" branch="False" />
+								<line number="347" hits="1" branch="False" />
+								<line number="349" hits="1" branch="False" />
+								<line number="350" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="get_Fields" signature="()">
+							<lines>
+								<line number="357" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="get_Direct" signature="()">
+							<lines>
+								<line number="358" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="get_Statics" signature="()">
+							<lines>
+								<line number="359" hits="1" branch="True" condition-coverage="50% (1/2)" />
+							</lines>
+						</method>
+						<method name="fieldDirectRan" signature="(int)">
+							<lines>
+								<line number="354" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.-cctor@355" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="355" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.-cctor@356-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="356" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.directNestedRan@77" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="77" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncInside@163-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="163" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncInside@164-3" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="164" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.asyncInside@164" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(Microsoft.FSharp.Core.Unit)">
+							<lines>
+								<line number="163" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.genericNever@214&lt;a&gt;" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(a)">
+							<lines>
+								<line number="214" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.genericRan@215&lt;a&gt;" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(a)">
+							<lines>
+								<line number="215" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.genericThreeNever@218&lt;a&gt;" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(a)">
+							<lines>
+								<line number="219" hits="0" branch="False" />
+								<line number="220" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.-ctor@346" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="346" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.-ctor@347-1" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="347" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="Demo.Values.-ctor@350-2" filename="Values.fs">
+					<methods>
+						<method name="Invoke" signature="(int)">
+							<lines>
+								<line number="351" hits="0" branch="False" />
+								<line number="352" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+				<class name="&lt;StartupCode$lib&gt;.$Demo.Values" filename="Values.fs">
+					<methods>
+						<method name=".cctor" signature="()">
+							<lines>
+								<line number="9" hits="1" branch="False" />
+								<line number="10" hits="1" branch="False" />
+								<line number="11" hits="1" branch="False" />
+								<line number="12" hits="1" branch="False" />
+								<line number="14" hits="1" branch="False" />
+								<line number="15" hits="1" branch="False" />
+								<line number="19" hits="1" branch="False" />
+								<line number="20" hits="1" branch="False" />
+								<line number="24" hits="1" branch="False" />
+								<line number="25" hits="1" branch="False" />
+								<line number="29" hits="1" branch="False" />
+								<line number="30" hits="1" branch="False" />
+								<line number="34" hits="1" branch="False" />
+								<line number="35" hits="1" branch="False" />
+								<line number="36" hits="1" branch="False" />
+								<line number="37" hits="1" branch="False" />
+								<line number="40" hits="1" branch="False" />
+								<line number="45" hits="1" branch="False" />
+								<line number="47" hits="1" branch="False" />
+								<line number="48" hits="1" branch="False" />
+								<line number="52" hits="1" branch="False" />
+								<line number="53" hits="1" branch="False" />
+								<line number="57" hits="1" branch="False" />
+								<line number="58" hits="1" branch="False" />
+								<line number="63" hits="1" branch="False" />
+								<line number="83" hits="1" branch="False" />
+								<line number="84" hits="1" branch="False" />
+								<line number="85" hits="1" branch="False" />
+								<line number="90" hits="1" branch="False" />
+								<line number="91" hits="1" branch="False" />
+								<line number="92" hits="1" branch="False" />
+								<line number="96" hits="1" branch="False" />
+								<line number="97" hits="1" branch="False" />
+								<line number="98" hits="1" branch="False" />
+								<line number="101" hits="1" branch="False" />
+								<line number="102" hits="1" branch="False" />
+								<line number="107" hits="1" branch="False" />
+								<line number="109" hits="1" branch="False" />
+								<line number="112" hits="1" branch="False" />
+								<line number="115" hits="1" branch="False" />
+								<line number="118" hits="1" branch="False" />
+								<line number="120" hits="1" branch="False" />
+								<line number="121" hits="1" branch="False" />
+								<line number="124" hits="1" branch="False" />
+								<line number="130" hits="1" branch="False" />
+								<line number="140" hits="1" branch="False" />
+								<line number="149" hits="1" branch="False" />
+								<line number="154" hits="1" branch="False" />
+								<line number="155" hits="1" branch="False" />
+								<line number="167" hits="1" branch="False" />
+								<line number="169" hits="1" branch="False" />
+								<line number="171" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="173" hits="1" branch="False" />
+								<line number="177" hits="1" branch="False" />
+								<line number="178" hits="1" branch="False" />
+								<line number="179" hits="1" branch="False" />
+								<line number="184" hits="1" branch="False" />
+								<line number="196" hits="1" branch="False" />
+								<line number="197" hits="1" branch="False" />
+								<line number="198" hits="1" branch="False" />
+								<line number="200" hits="1" branch="False" />
+								<line number="205" hits="1" branch="False" />
+								<line number="210" hits="1" branch="False" />
+								<line number="211" hits="1" branch="False" />
+								<line number="231" hits="1" branch="False" />
+								<line number="236" hits="1" branch="False" />
+								<line number="243" hits="1" branch="False" />
+								<line number="248" hits="1" branch="False" />
+								<line number="259" hits="1" branch="False" />
+								<line number="260" hits="1" branch="False" />
+								<line number="262" hits="1" branch="False" />
+								<line number="263" hits="1" branch="False" />
+								<line number="265" hits="1" branch="False" />
+								<line number="266" hits="1" branch="False" />
+								<line number="268" hits="1" branch="False" />
+								<line number="269" hits="1" branch="False" />
+								<line number="273" hits="1" branch="False" />
+								<line number="275" hits="1" branch="False" />
+								<line number="276" hits="1" branch="False" />
+								<line number="278" hits="1" branch="False" />
+								<line number="283" hits="1" branch="False" />
+								<line number="286" hits="1" branch="False" />
+								<line number="294" hits="1" branch="False" />
+								<line number="302" hits="1" branch="False" />
+								<line number="310" hits="1" branch="False" />
+								<line number="321" hits="1" branch="False" />
+								<line number="331" hits="1" branch="False" />
+								<line number="332" hits="1" branch="False" />
+								<line number="334" hits="1" branch="False" />
+								<line number="336" hits="1" branch="False" />
+								<line number="338" hits="1" branch="False" />
+								<line number="340" hits="1" branch="False" />
+								<line number="342" hits="1" branch="False" />
+								<line number="355" hits="1" branch="False" />
+								<line number="356" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+				</class>
+			</classes>
+		</package>
+	</packages>
+</coverage>

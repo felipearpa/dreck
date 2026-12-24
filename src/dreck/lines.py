@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 from dreck.model import Function
@@ -36,21 +36,43 @@ class Call(NamedTuple):
     count: int
 
 
+class Method(NamedTuple):
+    """A method a report lists, under its class. `own_counts` says whether the
+    report counts each method's lines apart. When it does not, a line is listed
+    under one method alone, with the hits of all the code on it."""
+
+    owner: str
+    name: str
+    signature: str
+    own_counts: bool
+
+
 class Lines(dict):
     """One file's lines, `line → (covered, total)`; in `branches` the outcomes of its
-    branches, `line → (how many happened, how many there are)`; and in `calls` the
-    functions the report lists, none when it lists no functions."""
+    branches, `line → (how many happened, how many there are)`; in `calls` the
+    functions the report lists, none when it lists no functions; and in `methods`
+    the lines of each method, for a report that lists them by method."""
 
     def __init__(self):
         super().__init__()
         self.branches: Counts = {}
         self.calls: list[Call] = []
+        self.methods: dict[Method, Lines] = {}
 
     def percent(self, function: Function) -> float:
-        """Branch coverage of the function's lines when they hold a branch, line coverage otherwise."""
+        return percent_of([self], function)
 
-        covered, total = sum_within(self.branches, function)
-        return percent(covered, total) if total else percent(*sum_within(self, function))
+
+def percent_of(parts: Sequence[Lines], function: Function) -> float:
+    """Branch coverage of the function's lines when they hold a branch, line
+    coverage otherwise. The parts add up, each with its own counts."""
+
+    def share(counts: list[Counts]) -> tuple[int, int]:
+        sums = [sum_within(part, function) for part in counts]
+        return sum(covered for covered, _total in sums), sum(total for _covered, total in sums)
+
+    covered, total = share([part.branches for part in parts])
+    return percent(covered, total) if total else percent(*share([*parts]))
 
 
 def blocks_percent(lines: Lines, function: Function, is_block: Callable[[str], bool]) -> float | None:
@@ -68,11 +90,11 @@ def blocks_percent(lines: Lines, function: Function, is_block: Callable[[str], b
         if is_block(call.name):
             names = listed.setdefault(call.line, {})
             names[call.name] = names.get(call.name, 0) + call.count
-    opened = Counter(start for start, _end in function.blocks)
+    opened = Counter(block.start for block in function.blocks)
     if any(len(listed.get(start, {})) < count for start, count in opened.items()):
         return None
     ran = total = 0
-    for start, end in function.blocks:
+    for start, end, _code in function.blocks:
         inside = [lines[number][0] for number in range(start + 1, end + 1) if number in lines]
         total += 1 + len(inside)
         if any(listed[start].values()):

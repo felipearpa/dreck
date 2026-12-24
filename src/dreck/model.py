@@ -1,5 +1,6 @@
 # Adapted from crapper's src/crapper/model.py (0BSD).
 from dataclasses import dataclass
+from typing import NamedTuple
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,17 @@ class Landmarks:
     file_start: int = 1
 
 
+class Block(NamedTuple):
+    """The first and last line of a piece of code that a report lists as a function
+    of its own. `code` is the first line of what it runs, below `start` when it
+    only opens there; 0 when its lookup does not read it.
+    """
+
+    start: int
+    end: int
+    code: int = 0
+
+
 @dataclass(frozen=True)
 class Function:
     """`path` is the file as the report prints it. `jvm_class` is the class a JVM
@@ -33,10 +45,12 @@ class Function:
     unscored, not at 0%. `shares_creation_line`, set only when
     `named_by_lambdas` is True, says that one of those lambdas has code on the
     line that creates it: a report that counts by line says that code ran as
-    soon as the lambda is created. `blocks` are the first and last line of each
-    piece of code in a property that a report lists as a function of its own;
-    with a lookup that reads them, they alone decide its coverage. Empty for
-    any other function.
+    soon as the lambda is created. `blocks` are the pieces of
+    code in a property that a report lists as functions of their own; with a
+    lookup that reads them, they alone decide its coverage. Empty for any
+    other function. `shared_lines` are those that also hold code a report lists
+    under the same kind of name, though it is no block. `is_just_a_lambda` is
+    True for a value that is its first block, with nothing around it.
     """
 
     name: str
@@ -48,7 +62,9 @@ class Function:
     landmarks: Landmarks | None = None
     named_by_lambdas: bool = False
     shares_creation_line: bool = False
-    blocks: tuple[tuple[int, int], ...] = ()
+    blocks: tuple[Block, ...] = ()
+    shared_lines: frozenset[int] = frozenset()
+    is_just_a_lambda: bool = False
 
 
 @dataclass(frozen=True)

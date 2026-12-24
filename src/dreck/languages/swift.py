@@ -31,7 +31,7 @@ import re
 from pathlib import PurePosixPath
 
 from dreck.coverage import by_file_lines_and_blocks
-from dreck.model import Function
+from dreck.model import Block, Function
 from dreck.spec import LanguageSpec
 from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, parse, start_line
 
@@ -224,7 +224,7 @@ def _outermost_closures(node):
             stack.extend(current.children)
 
 
-def _blocks(node) -> tuple[tuple[int, int], ...]:
+def _blocks(node) -> tuple[Block, ...]:
     """The lines of each closure in a property's value, and of each observer beside one.
 
     A closure inside another is part of its code.
@@ -239,7 +239,7 @@ def _blocks(node) -> tuple[tuple[int, int], ...]:
     observers = nodes_of_type(node, "willset_clause", "didset_clause", outside={"lambda_literal"})
     # An observer's brace can be on the line after its name.
     spans = [(closure, closure) for closure in closures] + [(child_of_type(it, "{") or it, it) for it in observers]
-    return tuple(sorted((start_line(opening), end_line(block)) for opening, block in spans))
+    return tuple(sorted(Block(start_line(opening), end_line(block)) for opening, block in spans))
 
 
 def _function_name(data: bytes, node) -> str | None:
