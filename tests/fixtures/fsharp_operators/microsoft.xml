@@ -1,0 +1,198 @@
+<coverage version="1.9">
+	<packages>
+		<package name="lib">
+			<classes>
+				<class name="Lib" filename="Lib.fs">
+					<methods>
+						<method name="op_PlusDot" signature="&lt;a&gt;(a, a)">
+							<lines>
+								<line number="4" hits="1" branch="False" />
+								<line number="5" hits="0" branch="False" />
+								<line number="7" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="op_MinusDot" signature="&lt;a&gt;(a, a)">
+							<lines>
+								<line number="10" hits="0" branch="False" />
+								<line number="11" hits="0" branch="False" />
+								<line number="13" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="|Even|Odd|" signature="(int)">
+							<lines>
+								<line number="16" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="17" hits="1" branch="False" />
+								<line number="19" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="after" signature="(int)">
+							<lines>
+								<line number="91" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+					<lines>
+						<line number="4" hits="1" branch="False" />
+						<line number="5" hits="0" branch="False" />
+						<line number="7" hits="1" branch="False" />
+						<line number="10" hits="0" branch="False" />
+						<line number="11" hits="0" branch="False" />
+						<line number="13" hits="0" branch="False" />
+						<line number="16" hits="1" branch="True" condition-coverage="50% (1/2)" />
+						<line number="17" hits="1" branch="False" />
+						<line number="19" hits="0" branch="False" />
+						<line number="91" hits="1" branch="False" />
+					</lines>
+				</class>
+				<class name="Lib.Money" filename="Lib.fs">
+					<methods>
+						<method name="op_Addition" signature="(Lib.Money, Lib.Money)">
+							<lines>
+								<line number="25" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="26" hits="1" branch="False" />
+								<line number="28" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="op_Subtraction" signature="(Lib.Money, Lib.Money)">
+							<lines>
+								<line number="31" hits="0" branch="True" condition-coverage="0% (0/2)" />
+								<line number="32" hits="0" branch="False" />
+								<line number="34" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="op_UnaryNegation" signature="(Lib.Money)">
+							<lines>
+								<line number="36" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="op_Multiply" signature="(Lib.Money, int)">
+							<lines>
+								<line number="39" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="Double" signature="()">
+							<lines>
+								<line number="42" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+					<lines>
+						<line number="25" hits="1" branch="True" condition-coverage="50% (1/2)" />
+						<line number="26" hits="1" branch="False" />
+						<line number="28" hits="0" branch="False" />
+						<line number="31" hits="0" branch="True" condition-coverage="0% (0/2)" />
+						<line number="32" hits="0" branch="False" />
+						<line number="34" hits="0" branch="False" />
+						<line number="36" hits="1" branch="False" />
+						<line number="39" hits="0" branch="False" />
+						<line number="42" hits="0" branch="False" />
+					</lines>
+				</class>
+				<class name="Lib.Gate" filename="Lib.fs">
+					<methods>
+						<method name=".ctor" signature="(int)">
+							<lines>
+								<line number="44" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="Open" signature="(int)">
+							<lines>
+								<line number="49" hits="1" branch="False" />
+								<line number="50" hits="1" branch="False" />
+								<line number="52" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="Shut" signature="(int)">
+							<lines>
+								<line number="55" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="within" signature="(int)">
+							<lines>
+								<line number="46" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+					<lines>
+						<line number="44" hits="1" branch="False" />
+						<line number="46" hits="1" branch="False" />
+						<line number="49" hits="1" branch="False" />
+						<line number="50" hits="1" branch="False" />
+						<line number="52" hits="0" branch="False" />
+						<line number="55" hits="0" branch="False" />
+					</lines>
+				</class>
+				<class name="Lib.Coin" filename="Lib.fs">
+					<methods>
+						<method name="Twice" signature="()">
+							<lines>
+								<line number="61" hits="0" branch="False" />
+							</lines>
+						</method>
+						<method name="op_Addition" signature="(Lib.Coin, Lib.Coin)">
+							<lines>
+								<line number="64" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+					<lines>
+						<line number="61" hits="0" branch="False" />
+						<line number="64" hits="1" branch="False" />
+					</lines>
+				</class>
+				<class name="Lib.Shape" filename="Lib.fs">
+					<methods>
+						<method name="Size" signature="()">
+							<lines>
+								<line number="71" hits="1" branch="True" condition-coverage="50% (1/2)" />
+								<line number="72" hits="0" branch="False" />
+								<line number="73" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+					<lines>
+						<line number="71" hits="1" branch="True" condition-coverage="50% (1/2)" />
+						<line number="72" hits="0" branch="False" />
+						<line number="73" hits="1" branch="False" />
+					</lines>
+				</class>
+				<class name="Lib.Point" filename="Lib.fs">
+					<methods>
+						<method name="Sum" signature="()">
+							<lines>
+								<line number="81" hits="1" branch="False" />
+							</lines>
+						</method>
+					</methods>
+					<lines>
+						<line number="81" hits="1" branch="False" />
+					</lines>
+				</class>
+				<class name="Lib.Pair" filename="Lib.fs">
+					<methods>
+						<method name=".ctor" signature="(int)">
+							<lines>
+								<line number="83" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="Sum" signature="(int)">
+							<lines>
+								<line number="85" hits="1" branch="False" />
+							</lines>
+						</method>
+						<method name="Never" signature="(int)">
+							<lines>
+								<line number="88" hits="0" branch="False" />
+							</lines>
+						</method>
+					</methods>
+					<lines>
+						<line number="83" hits="1" branch="False" />
+						<line number="85" hits="1" branch="False" />
+						<line number="88" hits="0" branch="False" />
+					</lines>
+				</class>
+			</classes>
+		</package>
+	</packages>
+</coverage>

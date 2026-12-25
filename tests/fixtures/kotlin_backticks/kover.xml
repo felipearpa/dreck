@@ -1,0 +1,165 @@
+<report name="demo">
+	<package name="demo">
+		<class name="demo/in/the pkg/Class Tick">
+			<method name="member" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="size_m_$lambda$0" desc="()I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="area m²" desc="(I)Lkotlin/jvm/functions/Function0;">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="area_m_$lambda$0" desc="(I)I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="&lt;init&gt;" desc="()V">
+				<counter type="INSTRUCTION" missed="0" covered="2" />
+			</method>
+		</class>
+		<class name="demo/in/the pkg/Class Tick$Companion">
+			<method name="shared" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+		</class>
+		<class name="demo/in/the pkg/Class Tick$Object Tick">
+			<method name="getHeld" desc="()Lkotlin/jvm/functions/Function0;">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="held$lambda$0" desc="()I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="nested" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+		</class>
+		<class name="demo/in/the pkg/EscapedKt">
+			<method name="neverTop" desc="(I)I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="top" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+		</class>
+		<class name="demo/in/the pkg/Kind Tick">
+			<method name="&lt;clinit&gt;" desc="()V">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+		</class>
+		<class name="demo/in/the pkg/Kind Tick$first one">
+			<method name="weigh" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="&lt;init&gt;" desc="(Ljava/lang/String;I)V">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+		</class>
+		<class name="demo/Box">
+			<method name="takes an id-5zXfNuc" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="shares a name" desc="()Lkotlin/jvm/functions/Function0;">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="two ways" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="in" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="lambda never run" desc="()Lkotlin/jvm/functions/Function0;">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="holds a lambda" desc="(Ljava/util/List;)Ljava/util/List;">
+				<counter type="INSTRUCTION" missed="0" covered="2" />
+			</method>
+			<method name="two ways" desc="(Ljava/lang/String;)I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="never called" desc="(I)I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="holds a fun" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="with a space" desc="(I)I">
+				<counter type="INSTRUCTION" missed="1" covered="2" />
+			</method>
+			<method name="one_name" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="lazy_ran_delegate$lambda$0" desc="()I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="holds_a_lambda$lambda$0" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="holds_a_fun$inner_one" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="held_ran$lambda$0" desc="()I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="one name" desc="(I)I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="has a default" desc="(I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="has a default" desc="(Ldemo/Box;I)I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="held_never_ran$lambda$0" desc="()I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="shares_a_name$lambda$1" desc="()I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="shares_a_name$lambda$0" desc="()I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="lambda_never_run$lambda$0" desc="()I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="&lt;init&gt;" desc="()V">
+				<counter type="INSTRUCTION" missed="0" covered="5" />
+			</method>
+			<method name="is" desc="(I)I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+		</class>
+		<class name="demo/Id">
+			<method name="getRaw" desc="()I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+		</class>
+		<class name="demo/NamesKt">
+			<method name="never at the top" desc="(I)I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="at the top" desc="(I)I">
+				<counter type="INSTRUCTION" missed="1" covered="2" />
+			</method>
+			<method name="hold" desc="(Lkotlin/jvm/functions/Function0;)Lkotlin/jvm/functions/Function0;">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+		</class>
+		<class name="demo/Platform_androidKt">
+			<method name="fetched$lambda$0" desc="()I">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="fetch2$lambda$0" desc="()I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="fetch2" desc="()Lkotlin/jvm/functions/Function0;">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+			<method name="neverFetched" desc="(I)I">
+				<counter type="INSTRUCTION" missed="1" covered="0" />
+			</method>
+			<method name="getFetched" desc="()Lkotlin/jvm/functions/Function0;">
+				<counter type="INSTRUCTION" missed="0" covered="1" />
+			</method>
+		</class>
+	</package>
+</report>

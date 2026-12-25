@@ -1,5 +1,5 @@
 # Adapted from crapper's src/crapper/languages/swift_coverage.py (0BSD), taking the selected files as they are.
-"""Line counts from LLVM's coverage tools: Xcode derived data and llvm-cov JSON exports.
+"""Line and call counts from LLVM's coverage tools: Xcode derived data and llvm-cov JSON exports.
 
 Derived data given by path, or one folder above it, is read by
 `read_derived_data`: each profile it holds (`Build/ProfileData/<device>/*.profdata`)
@@ -9,17 +9,17 @@ and apps built next to it, which also holds the packages linked into them;
 which are the executable ones, are kept, because a line it leaves out is not
 code. Only the selected files are kept, under their absolute paths, so a test
 or third-party file cannot match a source file by suffix. A file in several
-profiles, or in several binaries, is added up line by line, so a line is
-covered when any of them covered it. A profile that cannot be converted, or
-no `xcrun`, as on Linux, raises `ConversionError`.
+profiles, or in several binaries, is added up line by line and call by call, so
+a line is covered when any of them covered it. A profile that cannot be
+converted, or no `xcrun`, as on Linux, raises `ConversionError`.
 
 An llvm-cov JSON export is read by `read_export` without `xcrun`. Its
 per-line counts are derived from each file's segments the way `llvm-cov`
-derives its own LCOV lines; text that is not such an export, or an export of
-an unexpected shape, raises ValueError.
+derives its own LCOV lines, and its calls are those of the functions it lists;
+text that is not such an export, or an export of an unexpected shape, raises
+ValueError.
 
-Both return each selected file's line counts, by absolute path, and write
-nothing.
+Both return each selected file's counts, by absolute path, and write nothing.
 """
 
 from __future__ import annotations
@@ -29,13 +29,45 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterable
 from pathlib import Path
+
+from dreck.lcov import read_record
+from dreck.lines import Call
 
 _PROFILES = ("Build/ProfileData/*/*.profdata", "*/Build/ProfileData/*/*.profdata")
 _BINARIES = ("*/*.xctest", "*/*.app", "*/*.app/PlugIns/*.xctest")
 _EXPORT_TYPE = "llvm.coverage.json.export"
 
-Counts = dict[str, dict[int, int]]
+
+class FileCounts(dict):
+    """One file's lines, `line → times it ran`, and in `calls` the functions listed
+    in it, `(name, first line) → times called`, none when a source lists no functions."""
+
+    def __init__(self, lines: dict[int, int] | None = None, calls: Iterable[Call] = ()):
+        super().__init__(lines or {})
+        self.calls: dict[tuple[str, int], int] = {}
+        self._add_calls(calls)
+
+    def _add_calls(self, calls: Iterable[Call]) -> None:
+        for name, line, count in calls:
+            self.calls[name, line] = self.calls.get((name, line), 0) + count
+
+    def add(self, other: FileCounts) -> None:
+        """Counts add up. When one of the two lists no functions, neither does the sum:
+        a function the other never called may have run there."""
+
+        if not other:
+            return
+        if self and not (self.calls and other.calls):
+            self.calls = {}
+        else:
+            self._add_calls(Call(name, line, count) for (name, line), count in other.calls.items())
+        for number, hits in other.items():
+            self[number] = self.get(number, 0) + hits
+
+
+Counts = dict[str, FileCounts]
 
 
 class ConversionError(Exception):
@@ -103,7 +135,7 @@ def _arch_options(binaries: list[Path]) -> list[list[str]]:
 def _export(profile: Path, binaries: list[Path]) -> str:
     options = _arch_options(binaries)
     command = [
-        "xcrun", "llvm-cov", "export", "-format=lcov", "-skip-functions",
+        "xcrun", "llvm-cov", "export", "-format=lcov",
         "-instr-profile", str(profile), str(binaries[0]), *options[0],
     ]
     for binary, arch in zip(binaries[1:], options[1:]):
@@ -117,21 +149,24 @@ def _export(profile: Path, binaries: list[Path]) -> str:
     return completed.stdout
 
 
-def _counts_for(merged: Counts, path: str, selected: dict[str, str]) -> dict[int, int] | None:
-    source = selected.get(os.path.realpath(path))
-    return None if source is None else merged.setdefault(source, {})
+def _add(merged: Counts, source: str, counts: FileCounts) -> None:
+    merged.setdefault(source, FileCounts()).add(counts)
 
 
 def _add_lcov(merged: Counts, text: str, selected: dict[str, str]) -> None:
-    counts: dict[int, int] | None = None
-    for line in text.splitlines():
-        if line.startswith("SF:"):
-            counts = _counts_for(merged, line[3:], selected)
-        elif line.startswith("DA:") and counts is not None:
-            number, hits = line[3:].split(",")[:2]
-            counts[int(number)] = counts.get(int(number), 0) + int(hits)
-        elif line == "end_of_record":
-            counts = None
+    source: str | None = None
+    rows: list[str] = []
+    for row in text.splitlines():
+        if row.startswith("SF:"):
+            source, rows = selected.get(os.path.realpath(row[3:])), []
+        elif source is None:
+            continue
+        elif row == "end_of_record":
+            record = read_record(rows)
+            _add(merged, source, FileCounts(record.hits, record.calls))
+            source = None
+        else:
+            rows.append(row)
 
 
 def _line_counts(segments: list) -> dict[int, int]:
@@ -163,8 +198,25 @@ def _line_counts(segments: list) -> dict[int, int]:
     return counts
 
 
+def _listed(functions: list, named: dict[str, str]) -> dict[str, list[Call]]:
+    """The functions an export lists in each file of `named`.
+
+    One that names several files belongs to the file its first region is in, as
+    in the LCOV `llvm-cov` writes. A region starts with its first line, and its
+    sixth item is the index of its file.
+    """
+
+    found: dict[str, list[Call]] = {}
+    for function in functions:
+        region = function["regions"][0]
+        filename = function["filenames"][region[5]]
+        if filename in named:
+            found.setdefault(filename, []).append(Call(function["name"], region[0], function["count"]))
+    return found
+
+
 def read_export(text: str, files: list[Path]) -> Counts:
-    """The selected files' line counts in an llvm-cov JSON export; ValueError when it is not one."""
+    """The selected files' counts in an llvm-cov JSON export; ValueError when it is not one."""
 
     selected = _selected(files)
     try:
@@ -176,12 +228,11 @@ def read_export(text: str, files: list[Path]) -> Counts:
     read: Counts = {}
     try:
         for unit in data.get("data", []):
-            for file in unit.get("files", []):
-                counts = _counts_for(read, file["filename"], selected)
-                if counts is None:
-                    continue
-                for number, hits in _line_counts(file.get("segments", [])).items():
-                    counts[number] = counts.get(number, 0) + hits
+            listed = {file["filename"]: file for file in unit.get("files", [])}
+            named = {name: selected[real] for name in listed if (real := os.path.realpath(name)) in selected}
+            calls = _listed(unit.get("functions", []), named)
+            for name, source in named.items():
+                _add(read, source, FileCounts(_line_counts(listed[name].get("segments", [])), calls.get(name, [])))
     except (AttributeError, IndexError, KeyError, TypeError) as exc:
         raise ValueError(f"not an llvm-cov JSON export ({exc!r})") from exc
     return read
@@ -194,7 +245,7 @@ def is_derived_data(folder: Path) -> bool:
 
 
 def read_derived_data(folder: Path, files: list[Path]) -> Counts:
-    """The selected files' line counts in the derived data at `folder`, or one folder down.
+    """The selected files' counts in the derived data at `folder`, or one folder down.
 
     Nothing is written. Raises ConversionError when a profile cannot be converted.
     """

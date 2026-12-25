@@ -3,9 +3,10 @@ from pathlib import Path
 
 import pytest
 
+from dreck.cli import run
 from dreck.discover import source_files
 from dreck.languages.swift import SPEC
-from helpers import complexity_in, functions, write
+from helpers import complexity_in, functions, scores, write
 
 
 PATH = "App/Views/Board.swift"
@@ -70,6 +71,69 @@ struct Cell {
         "cache",
         "subscript",
     ]
+
+
+def test_given_a_closure_at_any_depth_of_the_initializer_when_reading_then_the_property_is_a_function():
+    source = """
+let queue = Queue(jobs: [Job(run: { start() })])
+
+struct Cell {
+    let labels = items.map { $0.label }
+    let first = try load(from: [{ path }]).first
+    static let picks = ready ? [{ 1 }] : [{ 2 }]
+    @State private var total = items.filter { $0 > 0 && $0 < 9 }.count
+}
+
+enum Style {
+    static let shared = Theme { dark }
+}
+"""
+    assert [(fn.name, fn.complexity) for fn in read(source)] == [
+        ("queue", 1),
+        ("labels", 1),
+        ("first", 1),
+        ("picks", 2),
+        ("total", 2),
+        ("shared", 1),
+    ]
+
+
+def test_given_no_closure_in_the_initializer_when_reading_then_the_property_is_not_read():
+    source = """
+struct Cell {
+    let handler: (Int) -> Int
+    let size = max(width ?? 0, 1)
+    @Wrapper(transform: { $0 ?? 0 }) var attributed = 0
+    let (left, right) = (1, { 2 })
+}
+"""
+    assert names_of(source) == []
+
+
+def test_given_several_properties_in_one_declaration_when_reading_then_the_one_with_the_closure_names_it():
+    assert names_of("let limit = 2, handler = [{ 3 }]\n") == ["handler"]
+
+
+@pytest.mark.parametrize(
+    "block", ["if ready {{ {} }}", "for item in items {{ {} }}", "do {{ {} }} catch {{}}", "while ready {{ {} }}"]
+)
+def test_given_a_local_property_in_a_block_at_the_top_of_a_file_when_reading_then_it_is_not_read(block):
+    assert names_of(block.format("let names = items.map { $0.name }") + "\n", "main.swift") == []
+    assert names_of(block.format("var area: Int { func side() -> Int { 1 }; return side() }") + "\n", "main.swift") == []
+
+
+def test_given_a_class_the_grammar_misreads_when_reading_then_its_computed_property_is_read():
+    source = """
+        switch option {
+    override func update(selector: Selector<Channel>, interested: Events) throws {
+    }
+}
+final class Server: Base<Socket>, @unchecked Sendable {
+    private let group: Group
+    override public var isOpen: Bool { level > 0 && ready }
+    convenience init(
+"""
+    assert ("isOpen", 2) in [(fn.name, fn.complexity) for fn in read(source)]
 
 
 def test_given_nested_functions_closures_and_requirements_when_reading_then_none_is_read():
@@ -207,6 +271,13 @@ struct Cell {
 """
     found = {fn.name: fn.complexity for fn in read(source, "Cell.swift")}
     assert found == {"label": 3, "watched": 2}
+
+
+@pytest.mark.parametrize("observer", ["willSet", "didSet"])
+def test_given_an_observer_and_no_closure_when_reading_then_the_property_holds_none(observer):
+    (watched,) = read(f"final class Board {{\n    var watched = 0 {{\n        {observer} {{ refresh() }}\n    }}\n}}\n")
+
+    assert watched.held is None
 
 
 def test_given_an_empty_tuple_argument_when_reading_then_the_next_function_keeps_its_lines():
@@ -379,3 +450,48 @@ def test_given_a_project_inside_a_build_folder_name_when_walking_then_its_swift_
     for name in ("Sources/App/App.swift", "Pods/Lib/Lib.swift", ".build/checkouts/Dep.swift"):
         write(root, name, "func f() {}\n")
     assert source_files(root) == [(root / "Sources/App/App.swift").resolve()]
+
+
+# `tests/fixtures/swift_operators` holds `Lib.swift` and the LCOV `llvm-cov export` gives of a run of this:
+#
+#     let one = Money(cents: 1), two = Money(cents: 2)
+#     var sum = one + two
+#     sum += one
+#     _ = one == two; _ = one < two; _ = one <+> [two, one]; _ = one^^; _ = one ?? 3; _ = √two; _ = [1] == 1
+#     print(sum.twice())
+def test_given_operator_functions_when_scoring_then_each_is_a_function_with_its_own_coverage(monkeypatch, capsys):
+    monkeypatch.chdir(Path(__file__).parent / "fixtures" / "swift_operators")
+
+    assert run(["Lib.swift", "--coverage-report", "lcov.info"]) == 0
+
+    captured = capsys.readouterr()
+    assert {place: coverage for place, (coverage, _crap) in scores(captured.out).items()} == {
+        ("==", 9): "100.0%",
+        ("<", 13): "83.3%",
+        ("+", 20): "100.0%",
+        ("-", 24): "0.0%",
+        ("!", 31): "0.0%",
+        ("twice", 35): "100.0%",
+        ("+=", 41): "100.0%",
+        ("<+>", 45): "100.0%",
+        ("??", 51): "100.0%",
+        ("^^", 53): "100.0%",
+        ("√", 58): "100.0%",
+        ("<->", 62): "0.0%",
+        ("==", 66): "100.0%",
+        ("beside", 75): "0.0%",
+    }
+    assert "parse errors; scored" not in captured.err
+
+
+def test_given_an_operator_when_reading_then_its_body_is_its_own_and_its_name_no_decision():
+    source = """
+struct Flag {
+    static func && (a: Flag, b: Flag) -> Bool {
+        func local() -> Bool { a.on && b.on }
+        return local()
+    }
+    func beside() {}
+}
+"""
+    assert [(fn.name, fn.complexity) for fn in read(source)] == [("&&", 2), ("beside", 1)]

@@ -11,13 +11,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from dreck.changed import ChangedLines, GitStatusError, changed_files, changed_lines
-from dreck.coverage import ReportError, load
-from dreck.crap import scored, unmatched, worst_first
+from dreck.coverage import ReportError
+from dreck.crap import worst_first
 from dreck.discover import source_files, spec_of, specs
 from dreck.model import Score
 from dreck.report import render
 from dreck.paths import display_path
-from dreck.scan import UnchangedFiles, read_files
+from dreck.scoring import Scoring, score_files
 
 HELP = """\
 Usage: dreck [options] [path-or-fragment ...]
@@ -67,13 +67,15 @@ Options:
                             Cobertura record of a file beats an LCOV one.
                             Once a report holds one of a language's
                             classes or files, a function of it the reports
-                            leave out scores 0%. A language none of whose
-                            classes or files is in a given report prints -
-                            for coverage and CRAP, with one hint on
-                            standard error naming the reports to pass for
-                            it. A given path that holds none of the
-                            selected files' functions is named in a
-                            warning.
+                            leave out scores 0%, but a value (a property,
+                            field, constant or `let` without arguments that
+                            holds a function) prints - when they cannot
+                            tell whether its held functions ran. A language
+                            none of whose classes or files is in a given
+                            report prints - for coverage and CRAP, with one
+                            hint on standard error naming the reports to pass
+                            for it. A given path that holds none of the
+                            selected files' functions is named in a warning.
 
 Arguments:
   path            File or folder to score instead of the current directory.
@@ -242,18 +244,16 @@ def _counted(count: int, noun: str) -> str:
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
-def _warn(functions, coverage, missed, unchanged: UnchangedFiles) -> None:
+def _warn(found: Scoring) -> None:
     """Name each given path that holds none of the run's functions, then hint at the reports each uncovered language needs."""
 
-    if coverage is None:
-        return
-    for path in unmatched(functions, coverage, unchanged):
+    for path in found.unmatched:
         print(
             f"dreck: --coverage-report {path}: matches none of the files being scored; "
             "was it made in another checkout or for another project?",
             file=sys.stderr,
         )
-    for spec in missed:
+    for spec in found.uncovered:
         print(
             f"dreck: {spec.name}: coverage and CRAP show -; no coverage report given matches its files. "
             f"Pass --coverage-report <{spec.reports}>.",
@@ -282,24 +282,19 @@ def run(argv: list[str] | None = None) -> int:
         scores, unreadable, broken = [], [], []
     else:
         try:
-            coverage = load(options.reports, selected, root) if options.reports else None
+            found = score_files(files, selected=selected, reports=options.reports, root=root)
         except ReportError as exc:
             print(exc, file=sys.stderr)
             return 1
-        functions, broken, unreadable = read_files(files, root)
+        scores, broken, unreadable = found.scores, found.broken, found.unreadable
         for file in unreadable:
             print(f"dreck: {file} cannot be read; skipped", file=sys.stderr)
         for file in broken:
             print(f"dreck: {file} has parse errors; scored as parsed", file=sys.stderr)
-        # Coverage is decided over every selected file, as without --changed or
-        # --changed-functions; the unchanged files are read only to answer it.
-        scoring = set(files)
-        unchanged = UnchangedFiles([path for path in selected if path not in scoring], root)
-        scores, missed = scored(functions, coverage, unchanged)
         if changes is not None:
             scores = _touched(scores, root, changes)
         print(render(worst_first(scores)), end="", flush=True)
-        _warn(functions, coverage, missed, unchanged)
+        _warn(found)
     print(
         f"dreck: {_counted(len(files) - len(unreadable), 'file')} scanned, "
         f"{_counted(len(scores), 'function')}, "

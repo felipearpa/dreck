@@ -2,9 +2,11 @@
 import pytest
 
 from dreck.cli import run
-from dreck.coverage import BY_FILE_LINES, Reports, normalize_path, read_lcov, source_parts
+from dreck.coverage import BY_FILE_LINES, Reports
 from dreck.languages import fsharp, swift, typescript
-from dreck.model import Function
+from dreck.lcov import read_lcov
+from dreck.model import Function, Landmarks
+from dreck.report_paths import normalize_path, source_parts
 from helpers import scores, write
 
 
@@ -24,7 +26,7 @@ def lcov(*records: tuple[str, str]) -> str:
 
 
 def percent(text: str, scored: Function, sources: list[str] | None = None, lookup=BY_FILE_LINES) -> float | None:
-    reports = Reports(lines=read_lcov(text), sources=source_parts(sources or []))
+    reports = Reports(lcov=read_lcov(text), sources=source_parts(sources or []))
     return lookup.percent(reports, scored)
 
 
@@ -112,6 +114,23 @@ def test_given_an_lcov_file_of_any_name_when_running_then_it_is_read_and_a_short
     ]
 
 
+@pytest.mark.parametrize("files", [1, 2])
+def test_given_two_records_of_a_file_when_running_then_the_last_read_wins(files, tmp_path, capsys, monkeypatch):
+    write(tmp_path, "main.swift", BOARD)
+    first, last = "DA:1,1\nDA:2,1\n", "DA:2,0\nDA:3,1\n"
+    records = [lcov(("main.swift", first)), lcov(("main.swift", last))]
+    args = []
+    for number, text in enumerate(records if files == 2 else ["".join(records)]):
+        write(tmp_path, f"{number}.info", text)
+        args += ["--coverage-report", f"{number}.info"]
+    monkeypatch.chdir(tmp_path)
+
+    assert run(args) == 0
+
+    # The first alone gives 100%, and the two added up 66.7% or more.
+    assert scores(capsys.readouterr().out)[("place", 1)][0] == "50.0%"
+
+
 @pytest.mark.parametrize("folder", [".", "src"])
 def test_given_a_jest_report_when_running_in_the_package_or_its_src_then_each_record_reaches_its_file(
     folder, tmp_path, capsys, monkeypatch
@@ -163,7 +182,7 @@ def test_given_a_karma_report_when_running_in_the_app_then_each_record_reaches_i
     assert "matches none of the files" not in captured.err
 
 
-# As Jest reports a function on lines 3-5: a default value is a branch with one path, an `if` one with two.
+# As Jest reports a function on lines 3-5: a default value is a branch with one outcome, an `if` one with two.
 RAN = "DA:3,1\nDA:4,1\nDA:5,1\n"
 UNUSED_DEFAULT = "BRDA:3,0,0,0\n"
 HALF_TAKEN_IF = "BRDA:4,1,0,1\nBRDA:4,1,1,0\n"
@@ -181,7 +200,7 @@ HALF_TAKEN_IF = "BRDA:4,1,0,1\nBRDA:4,1,1,0\n"
         pytest.param(RAN + HALF_TAKEN_IF, 50.0, 50.0, id="none"),
     ],
 )
-def test_given_a_branch_with_one_path_when_scoring_then_only_javascript_and_typescript_leave_it_out(body, javascript, others):
+def test_given_a_branch_with_one_outcome_when_scoring_then_only_javascript_and_typescript_leave_it_out(body, javascript, others):
     text = lcov(("src/board", body))
     scored = function(path="src/board")
     assert percent(text, scored, lookup=typescript.SPEC.lookup) == javascript
@@ -189,13 +208,14 @@ def test_given_a_branch_with_one_path_when_scoring_then_only_javascript_and_type
     assert percent(text, scored, lookup=fsharp.SPEC.lookup) == others
 
 
-def javascript_percent(body: str, **lines) -> float | None:
+def javascript_percent(body: str, start_line=3, end_line=5, **landmarks) -> float | None:
     """The coverage of the function on lines 3-5 of a file whose LCOV record holds `body`."""
 
-    return percent(lcov(("src/board", body)), function(path="src/board", **lines), lookup=typescript.SPEC.lookup)
+    scored = function(path="src/board", start_line=start_line, end_line=end_line, landmarks=Landmarks(**landmarks))
+    return percent(lcov(("src/board", body)), scored, lookup=typescript.SPEC.lookup)
 
 
-# As Karma reports a plain `if` on line 4: one path, the times it was entered; the line's hits are the times it was reached.
+# As Karma reports a plain `if` on line 4: one outcome, the times it was entered; the line's hits are the times it was reached.
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
@@ -204,10 +224,10 @@ def javascript_percent(body: str, **lines) -> float | None:
         pytest.param("DA:4,3\nDA:5,0\nBRDA:4,0,0,0\n", 50.0, id="only skipped"),
         pytest.param("DA:3,1\nDA:4,0\nDA:5,0\nBRDA:4,0,0,0\n", 0.0, id="never reached"),
         pytest.param("DA:4,3\nBRDA:4,0,0,3\nBRDA:5,1,0,1\nBRDA:5,1,1,1\n", 75.0, id="beside a ternary"),
-        pytest.param("DA:4,3\nBRDA:4,0,0,1\nBRDA:4,0,1,2\n", 100.0, id="with both paths, as Jest reports it"),
+        pytest.param("DA:4,3\nBRDA:4,0,0,1\nBRDA:4,0,1,2\n", 100.0, id="with both outcomes, as Jest reports it"),
     ],
 )
-def test_given_a_plain_if_with_one_path_when_scoring_then_it_counts_as_two(body, expected):
+def test_given_a_plain_if_with_one_outcome_when_scoring_then_it_counts_as_two(body, expected):
     assert javascript_percent(body, plain_ifs=(4,)) == expected
 
 
@@ -217,17 +237,23 @@ def test_given_two_plain_ifs_on_a_line_when_scoring_then_each_counts_as_two():
 
 def test_given_a_default_value_beside_a_plain_if_when_scoring_then_it_is_left_out_unless_both_start_on_one_line():
     body = "DA:4,3\nDA:5,1\nBRDA:3,0,0,0\nBRDA:4,1,0,1\n"
-    assert javascript_percent(body, plain_ifs=(4,), single_paths=(3,)) == 100.0
-    one_line = "DA:4,3\nDA:5,0\nBRDA:4,0,0,0\nBRDA:4,1,0,3\n"
-    assert javascript_percent(one_line, plain_ifs=(4,), single_paths=(4,)) == 50.0
-    assert javascript_percent("DA:4,3\nDA:5,3\nBRDA:4,0,0,3\n", plain_ifs=(4,), single_paths=(4,)) == 100.0
+    assert javascript_percent(body, plain_ifs=(4,), single_outcomes=(3,)) == 100.0
+    # Both counted as plain `if`s would give 75%, and both left as they are 100%.
+    one_line = "DA:4,3\nDA:5,0\nBRDA:4,0,0,3\nBRDA:4,1,0,1\n"
+    assert javascript_percent(one_line, plain_ifs=(4,), single_outcomes=(4,)) == 50.0
+    assert javascript_percent("DA:4,3\nDA:5,3\nBRDA:4,0,0,3\n", plain_ifs=(4,), single_outcomes=(4,)) == 100.0
+
+
+def test_given_a_branch_of_one_outcome_the_source_does_not_tell_when_it_is_on_the_line_of_a_plain_if_then_neither_counts():
+    # `if (a) n = /* istanbul ignore next */ b ? 1 : 2;` leaves the ternary one outcome too.
+    assert javascript_percent("DA:4,3\nDA:5,0\nBRDA:4,0,0,1\nBRDA:4,1,0,1\n", plain_ifs=(4,)) == 50.0
 
 
 def test_given_a_plain_if_the_report_lacks_when_scoring_then_the_functions_lines_decide():
     assert javascript_percent("DA:4,3\nDA:5,3\nBRDA:5,1,0,0\n", plain_ifs=(4, 5)) == 100.0
 
 
-# As Node v26 reported each of these functions, called once: a path for each function that ran, none for an `if` always
+# As Node v26 reported each of these functions, called once: a branch for each function that ran, none for an `if` always
 # entered with nothing after it, and an LF that counts every line of the file.
 @pytest.mark.parametrize(
     ("source", "branches", "missed", "coverage"),
@@ -245,13 +271,13 @@ def test_given_a_report_of_nodes_runner_when_running_then_its_ifs_leave_the_line
     source, branches, missed, coverage, tmp_path, capsys, monkeypatch
 ):
     write(tmp_path, "a.js", f"let n = 0;\n{source}")
-    paths = ["1,1", "2,1", *(f"{int(line) + 1},{runs}" for line, runs in (branch.split(",") for branch in branches))]
+    rows = ["1,1", "2,1", *(f"{int(line) + 1},{runs}" for line, runs in (branch.split(",") for branch in branches))]
     size = source.count("\n") + 1
     write(
         tmp_path,
         "lcov.info",
         "TN:\nSF:a.js\nFN:2,f\nFNDA:1,f\nFNF:1\nFNH:1\n"
-        + "".join(f"BRDA:{line},{number},0,{runs}\n" for number, (line, runs) in enumerate(p.split(",") for p in paths))
+        + "".join(f"BRDA:{line},{number},0,{runs}\n" for number, (line, runs) in enumerate(row.split(",") for row in rows))
         + "".join(f"DA:{line},{0 if line - 1 in missed else 1}\n" for line in range(1, size + 1))
         + f"LH:{size - len(missed)}\nLF:{size}\nend_of_record\n",
     )
@@ -264,10 +290,10 @@ def test_given_a_report_of_nodes_runner_when_running_then_its_ifs_leave_the_line
 
 
 @pytest.mark.parametrize("hint", ["if", "else"])
-def test_given_an_istanbul_hint_when_running_then_the_side_it_leaves_out_does_not_count(hint, tmp_path, capsys, monkeypatch):
+def test_given_an_istanbul_hint_when_running_then_the_outcome_it_leaves_out_does_not_count(hint, tmp_path, capsys, monkeypatch):
     source = f"let n = 0;\n\nfunction f(a) {{\n  /* istanbul ignore {hint} */\n  if (a) {{\n    n += 1;\n  }}\n}}\n"
     write(tmp_path, "a.js", source)
-    # Istanbul writes the side it keeps only; here it ran on the only call.
+    # Istanbul writes only the outcome it keeps; here it happened on the only call.
     ran = 1 if hint == "else" else 0
     write(
         tmp_path,
@@ -290,11 +316,11 @@ def test_given_an_istanbul_hint_when_running_then_the_side_it_leaves_out_does_no
         "if (a) switch (b) { case 1: n++; }",
     ],
 )
-def test_given_another_branch_of_one_path_on_the_line_of_an_if_when_running_then_it_is_not_taken_for_the_if(
+def test_given_another_branch_of_one_outcome_on_the_line_of_an_if_when_running_then_it_is_not_taken_for_the_if(
     line, tmp_path, capsys, monkeypatch
 ):
     write(tmp_path, "a.js", f"let n = 0;\n\nfunction f(a, b) {{\n  {line}\n}}\n")
-    # As Istanbul reports two calls that take both sides of the plain `if`: it has two paths, the other branch one.
+    # As Istanbul reports two calls, one entering the plain `if` and one skipping it: it has two outcomes, the other branch one.
     write(
         tmp_path,
         "lcov.info",
@@ -313,7 +339,7 @@ def test_given_a_report_that_does_not_count_every_line_when_scoring_then_a_one_l
     assert javascript_percent(body, plain_ifs=(3,)) == 50.0
 
 
-def test_given_a_branch_with_two_paths_when_scoring_then_a_file_with_a_statement_on_each_line_is_not_taken_for_nodes():
+def test_given_a_branch_with_two_outcomes_when_scoring_then_a_file_with_a_statement_on_each_line_is_not_taken_for_nodes():
     every_line = "DA:1,1\nDA:2,1\nDA:3,1\nLF:3\nBRDA:3,0,0,1\n"
     assert javascript_percent(every_line, plain_ifs=(3,)) == 100.0
     assert javascript_percent(every_line + "BRDA:1,1,0,1\nBRDA:1,1,1,0\n", plain_ifs=(3,)) == 50.0
@@ -342,6 +368,7 @@ ONE_LINE_RAN = "DA:3,1\nDA:4,0\n"
         pytest.param(calls((3, "a", 1), (3, "b", 0)) + ONE_LINE_RAN, 50.0, id="one of two on a line called"),
         pytest.param(calls((3, "a", 0)) + "BRDA:4,0,0,0\nBRDA:4,0,1,1\n", 0.0, id="never called, with a branch"),
         pytest.param(calls((3, "run", 1)), 100.0, id="empty and called"),
+        pytest.param(calls((3, "run", 1)) + "BRDA:3,0,0,0\n", 0.0, id="called, nothing recorded but an unused default"),
         pytest.param(calls((3, "run", 0)), 0.0, id="empty and never called"),
         pytest.param(calls((3, "a", 1), (3, "b", 1)), 0.0, id="empty, two on a line called"),
         pytest.param("FN:3,run\nFN:9,other\nFNDA:0,run\n" + ONE_LINE_RAN, 50.0, id="a count missing"),
@@ -361,7 +388,7 @@ def test_given_the_calls_of_each_function_when_scoring_another_language_then_the
 
 
 # As Jest wrote it with `coverageProvider: 'v8'` for a file whose lines 3-5 are `const card = memo((a) => {`,
-# `  const inner = () => 1;` and `  return a; });`: only functions with a name are listed, each that ran has a path,
+# `  const inner = () => 1;` and `  return a; });`: only functions with a name are listed, each that ran has a branch,
 # and so does the file, on line 1, or on line 2 when line 1 is empty.
 V8_LINES = "DA:1,1\nDA:2,1\nDA:3,1\nDA:4,1\nDA:5,0\nLF:5\n"
 V8_FILE = "BRDA:1,0,0,1\n"
@@ -374,8 +401,8 @@ FIRST = calls((1, "f", 0))
     [
         pytest.param(INNER + V8_LINES + V8_FILE + "BRDA:3,1,0,2\n", {}, 200 / 3, id="the arrow around it ran"),
         pytest.param(INNER + V8_LINES + V8_FILE, {}, 0.0, id="the arrow around it never ran"),
-        pytest.param(INNER + V8_LINES + V8_FILE + "BRDA:4,1,0,0\n", {}, 0.0, id="a path that never ran"),
-        pytest.param(INNER + V8_LINES + "BRDA:3,0,0,2\n", {}, 200 / 3, id="ran, in a file with no path of its own"),
+        pytest.param(INNER + V8_LINES + V8_FILE + "BRDA:4,1,0,0\n", {}, 0.0, id="a branch that never ran"),
+        pytest.param(INNER + V8_LINES + "BRDA:3,0,0,2\n", {}, 200 / 3, id="ran, in a file with no branch of its own"),
         pytest.param(FIRST + V8_LINES + V8_FILE, {"start_line": 1, "end_line": 1}, 0.0, id="never ran, on line 1"),
         pytest.param(
             FIRST + V8_LINES + V8_FILE + "BRDA:1,1,0,1\n", {"start_line": 1, "end_line": 1}, 100.0, id="ran, on line 1"
@@ -393,7 +420,7 @@ FIRST = calls((1, "f", 0))
         pytest.param(calls((3, "f", 0)) + V8_LINES + V8_FILE + "BRDA:3,1,0,2\n", {"end_line": 3}, 100.0, id="beside a loop"),
         # Node's runner lists every function, and gives its branches before its lines.
         pytest.param(calls((3, "f", 0)) + V8_FILE + "BRDA:3,1,0,2\n" + V8_LINES, {"end_line": 3}, 0.0, id="Node, beside a loop"),
-        pytest.param(calls((3, "f", 0)) + "BRDA:3,0,0,1\n" + V8_LINES, {}, 0.0, id="Node, where the file's path is"),
+        pytest.param(calls((3, "f", 0)) + "BRDA:3,0,0,1\n" + V8_LINES, {}, 0.0, id="Node, where the file's branch is"),
         pytest.param(
             calls((3, "f", 0), (3, "f", 0)) + V8_FILE + "BRDA:3,1,0,1\nBRDA:3,2,0,2\n" + V8_LINES,
             {"end_line": 3},
@@ -402,7 +429,7 @@ FIRST = calls((1, "f", 0))
         ),
     ],
 )
-def test_given_a_v8_report_when_no_listed_function_was_called_then_a_path_tells_one_it_leaves_out_ran(body, lines, expected):
+def test_given_a_v8_report_when_no_listed_function_was_called_then_a_branch_tells_one_it_leaves_out_ran(body, lines, expected):
     assert javascript_percent(body, **lines) == pytest.approx(expected)
 
 
@@ -438,7 +465,7 @@ def test_given_a_node_report_when_scoring_the_first_field_of_a_class_then_settin
     assert javascript_percent(body) == pytest.approx(expected)
 
 
-def test_given_a_report_of_istanbul_when_no_listed_function_was_called_then_a_path_that_ran_changes_nothing():
+def test_given_a_report_of_istanbul_when_no_listed_function_was_called_then_an_outcome_that_happened_changes_nothing():
     # `const pick = ready ? () => 1 : () => 2` ran as the file loaded, and neither function was called.
     body = calls((3, "(anonymous_0)", 0), (3, "(anonymous_1)", 0)) + "DA:3,1\nLF:1\nBRDA:3,0,0,1\nBRDA:3,0,1,0\n"
     assert javascript_percent(body) == 0.0

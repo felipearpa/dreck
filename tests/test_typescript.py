@@ -119,7 +119,7 @@ const { sixth, seventh } = () => 1;
 
 
 @BOTH
-def test_given_top_level_constants_when_their_value_contains_a_function_then_each_is_read_with_all_it_holds(path):
+def test_given_top_level_constants_when_their_initializer_contains_a_function_then_each_is_read_with_all_it_holds(path):
     source = """
 export const Card = memo((props) => (props.ok ? 1 : 0));
 export const routes = [{ path: "", canActivate: [() => a && b, () => c ?? d] }];
@@ -136,7 +136,7 @@ const [head] = [() => 1];
 
 
 @BOTH
-def test_given_class_fields_when_their_value_contains_a_function_then_each_is_read_with_all_it_holds(path):
+def test_given_class_fields_when_their_initializer_contains_a_function_then_each_is_read_with_all_it_holds(path):
     source = """
 class Box {
   total = computed(() => (this.ready ? 1 : 0));
@@ -152,7 +152,7 @@ class Box {
 
 
 @BOTH
-def test_given_a_decorated_field_when_reading_then_only_its_value_decides_and_its_decorator_counts(path):
+def test_given_a_decorated_field_when_reading_then_only_its_initializer_decides_and_its_decorator_counts(path):
     source = """
 class Box {
   @Input({ transform: (v) => v ?? 0 }) value = 0;
@@ -179,7 +179,7 @@ abstract class Box {
 
 
 @BOTH
-def test_given_a_class_expression_when_it_is_the_value_then_it_is_read_as_a_class(path):
+def test_given_a_class_expression_when_it_is_the_initializer_then_it_is_read_as_a_class(path):
     source = """
 const Named = class {
   close() { return [1].map((n) => n); }
@@ -201,31 +201,31 @@ CLASS = """class {
 }"""
 
 
-@pytest.mark.parametrize("binding", ["const Held = {};", "class Box {{ held = {}; }}"])
+@pytest.mark.parametrize("declaration", ["const Held = {};", "class Box {{ held = {}; }}"])
 @pytest.mark.parametrize(
-    ("value", "path"),
+    ("initializer", "path"),
     [
-        *((value, path) for value in ("mixin({})", "({})", "new ({})()", "[{{ kept: {} }}]") for path in (TS, JS)),
-        *((value, TS) for value in ("{} as Kind", "{} satisfies Kind", "<Kind>{}", "({})!")),
+        *((initializer, path) for initializer in ("mixin({})", "({})", "new ({})()", "[{{ kept: {} }}]") for path in (TS, JS)),
+        *((initializer, TS) for initializer in ("{} as Kind", "{} satisfies Kind", "<Kind>{}", "({})!")),
     ],
 )
-def test_given_a_class_deeper_in_a_value_when_reading_then_its_methods_and_fields_are_read(binding, value, path):
-    source = binding.format(value.format(CLASS))
+def test_given_a_class_deeper_in_an_initializer_when_reading_then_its_methods_and_fields_are_read(declaration, initializer, path):
+    source = declaration.format(initializer.format(CLASS))
     assert SPEC.functions(source, path)[1] is False
     assert scored(source, path) == [("walk", 2), ("total", 2), ("run", 2)]
 
 
 @BOTH
-@pytest.mark.parametrize("binding", ["const held = {};", "class Box {{ held = {}; }}"])
-@pytest.mark.parametrize("value", ["mixin(() => 1, {})", "mixin({}, () => 1)", "[{}, {{ pick() {{}} }}]"])
-def test_given_a_function_beside_a_class_in_a_value_when_reading_then_all_is_one_function(binding, value, path):
-    assert scored(binding.format(value.format(CLASS)), path) == [("held", 4)]
+@pytest.mark.parametrize("declaration", ["const held = {};", "class Box {{ held = {}; }}"])
+@pytest.mark.parametrize("initializer", ["mixin(() => 1, {})", "mixin({}, () => 1)", "[{}, {{ pick() {{}} }}]"])
+def test_given_a_function_beside_a_class_in_an_initializer_when_reading_then_all_is_one_function(declaration, initializer, path):
+    assert scored(declaration.format(initializer.format(CLASS)), path) == [("held", 4)]
 
 
 @BOTH
-@pytest.mark.parametrize("value", ["class extends mix(() => 1) {}", "(class extends mix(() => 1) {})"])
-def test_given_a_class_expression_with_a_function_in_its_heritage_when_reading_then_it_is_read_as_a_class(value, path):
-    source = f"const Kept = {value.replace('{}', '{ walk() {} run() {} }')};"
+@pytest.mark.parametrize("initializer", ["class extends mix(() => 1) {}", "(class extends mix(() => 1) {})"])
+def test_given_a_class_expression_with_a_function_in_its_heritage_when_reading_then_it_is_read_as_a_class(initializer, path):
+    source = f"const Kept = {initializer.replace('{}', '{ walk() {} run() {} }')};"
     assert names_of(source, path) == ["walk", "run"]
 
 
@@ -319,7 +319,7 @@ def test_when_reading_then_functions_carry_their_lines_and_path():
 
 
 @BOTH
-def test_when_reading_then_a_function_carries_the_line_of_each_if_without_an_else_and_of_each_branch_with_one_path(path):
+def test_when_reading_then_a_function_carries_the_line_of_each_if_without_an_else_and_of_each_branch_with_one_outcome(path):
     source = """
 function choose(a, b = 1) {
   if (a) {} else {}
@@ -341,14 +341,14 @@ class Box {
   close() {}
 }
 """
-    found = {fn.name: (fn.plain_ifs, fn.single_paths) for fn in functions(SPEC, source, path)}
+    found = {fn.name: (fn.landmarks.plain_ifs, fn.landmarks.single_outcomes) for fn in functions(SPEC, source, path)}
     assert found == {"choose": ((4, 6, 8, 8, 14), (2, 9, 9, 10, 10, 12, 13)), "open": ((18,), ()), "close": ((), ())}
 
 
 @pytest.mark.parametrize(("before", "line"), [("", 1), ("\n", 2), ("\n\n\n", 2), ("  \n", 1), ("// a\n\n", 1)])
-def test_when_reading_then_a_function_carries_the_line_a_v8_report_gives_the_file(before, line):
+def test_when_reading_then_a_function_carries_the_line_of_the_branch_a_v8_report_gives_the_file(before, line):
     (found,) = functions(SPEC, before + "const close = () => 1;\n", TS)
-    assert found.file_start == line
+    assert found.landmarks.file_start == line
 
 
 @BOTH
@@ -369,7 +369,7 @@ def test_when_reading_then_a_function_carries_the_line_a_v8_report_gives_the_fil
 )
 def test_given_an_istanbul_hint_right_before_an_if_when_reading_then_its_line_is_left_out(before, lines, path):
     (found,) = functions(SPEC, f"function choose(a, b) {{\n{before}\nif (a) return 1;\n}}\n", path)
-    assert found.plain_ifs == lines
+    assert found.landmarks.plain_ifs == lines
 
 
 @BOTH

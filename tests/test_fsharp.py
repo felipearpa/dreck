@@ -3,9 +3,10 @@ from pathlib import Path
 
 import pytest
 
+from dreck.cli import run
 from dreck.discover import source_files
 from dreck.languages.fsharp import SPEC
-from helpers import complexity_in, functions, write
+from helpers import complexity_in, functions, scores, write
 
 
 PATH = "src/Board.fs"
@@ -90,7 +91,7 @@ module Text =
     ]
 
 
-def test_given_a_destructured_union_value_when_reading_then_it_is_not_read():
+def test_given_a_destructured_union_when_reading_then_it_is_not_read():
     source = """
 namespace Demo
 
@@ -129,7 +130,7 @@ let inline (|Positive|_|) x = if x > 0 then Some x else None
     ]
 
 
-def test_given_a_lambda_bound_to_a_value_when_reading_then_it_is_a_function():
+def test_given_a_let_set_to_a_lambda_when_reading_then_it_is_a_function():
     source = """
 module Demo.Handlers
 
@@ -146,6 +147,158 @@ let pick = function
         "wrapped",
         "pick",
     ]
+
+
+def test_given_a_lambda_at_any_depth_of_a_let_when_reading_then_it_is_a_function():
+    source = """
+module Demo.Handlers
+
+let names = List.map (fun x -> if x > 0 then x else 0)
+let routes =
+    [ "a", (fun x -> x)
+      "b", function
+           | 1 -> 1
+           | _ -> 2 ]
+let private store = Store.wrap { new IStore with member _.Get(k) = if k = "" then 0 else 1 }
+
+type Widget() =
+    let picks = [ fun x -> x ]
+    static let shared = lazy (List.filter (fun x -> x > 0 && x < 9) xs)
+    let mutable plain = 1
+"""
+    assert [(fn.name, fn.complexity) for fn in read(source)] == [
+        ("names", 2),
+        ("routes", 3),
+        ("store", 2),
+        ("picks", 1),
+        ("shared", 2),
+    ]
+
+
+def test_given_a_lambda_in_a_tuple_binding_or_a_member_val_when_reading_then_it_is_not_read():
+    source = """
+module Demo.Values
+
+let left, right = (fun x -> x), 1
+
+type Widget() =
+    member val Pick = (fun x -> x) with get, set
+"""
+    assert names_of(source) == []
+
+
+_LOCALS = """
+        let pick = fun x -> x
+        let names = List.map (fun x -> x) xs
+        let twice y = if y > 0 then y * 2 else 0
+        let check y : int =
+            let inner z = z
+            inner y
+        run (twice 1)
+"""
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        f"module Demo =\n    do{_LOCALS}",
+        f"type Demo() =\n    do{_LOCALS}",
+        f"type Demo() =\n    static do{_LOCALS}",
+        f"module Demo =\n    for x in xs do{_LOCALS}",
+        f"module Demo =\n    while ready do{_LOCALS}",
+        f"module Demo =\n    if ready then{_LOCALS}",
+        f"module Demo =\n    match x with\n    | _ ->{_LOCALS}",
+        f"module Demo =\n    try{_LOCALS}    with _ -> ()\n",
+    ],
+)
+def test_given_a_let_in_a_block_outside_any_function_when_reading_then_only_a_named_function_is_read(block):
+    after = "    let after = fun x -> x\n"
+    found = [(fn.name, fn.complexity) for fn in read(f"namespace N\n\n{block}{after}")]
+    assert found == [("twice", 2), ("check", 1), ("after", 1)]
+
+
+def test_given_a_local_let_without_arguments_in_a_block_when_reading_then_the_functions_inside_it_are_read():
+    source = """
+module Demo
+
+do
+    let disposable = { new IStore with member _.Get(k) = if k = "" then 0 else 1 }
+    let total =
+        let step y =
+            let twice z = z * 2
+            if y > 0 then twice y else 0
+        step 1
+    let pick = fun x ->
+        let inner z = z && x
+        inner x
+    let left, right = (let half y = y / 2 in half 1), 2
+    run disposable
+"""
+    assert [(fn.name, fn.complexity) for fn in read(source)] == [("Get", 2), ("step", 2), ("inner", 2), ("half", 1)]
+
+
+def test_given_lets_with_and_without_arguments_joined_by_and_in_a_block_when_reading_then_nothing_is_read_twice():
+    source = """
+module Demo
+
+do
+    let rec first x =
+        let hidden y = if y then 1 else 2
+        hidden x
+    and second = fun x ->
+        let shown y = if y then 1 else 2
+        shown x
+    and third x =
+        let hidden y = y
+        hidden x
+    first true
+"""
+    assert sorted((fn.name, fn.complexity) for fn in read(source)) == [("first", 2), ("shown", 2), ("third", 1)]
+
+
+def test_given_a_let_at_the_top_with_no_lambda_when_reading_then_the_named_function_inside_it_is_read():
+    source = """
+module Demo
+
+let total =
+    let step y = if y then 1 else 2
+    step true
+let left, right = (let half y = y / 2 in half 1), 2
+"""
+    assert [(fn.name, fn.complexity) for fn in read(source)] == [("step", 2), ("half", 1)]
+
+
+@pytest.mark.parametrize("last", ["", 'printfn "%d" (get 1)\n'])
+def test_given_a_use_at_the_top_when_reading_then_what_follows_it_is_read(last):
+    source = f"""
+let before x = x
+use client = new HttpClient()
+let get x = if x > 0 then 1 else 2
+let handler = fun x -> x
+let names = List.map (fun x -> x) xs
+do
+    use file = open "a"
+    let local = fun x -> x
+    local file
+{last}"""
+    assert names_of(source, "scripts/fetch.fsx") == ["before", "get", "handler", "names"]
+    assert names_of(f"module Demo\n{source}") == ["before", "get", "handler", "names"]
+
+
+def test_given_a_line_the_grammar_cannot_parse_above_when_reading_then_a_value_at_the_top_is_still_read():
+    source = """namespace Demo
+
+module Filters
+
+    let private known (values: Values) =
+        values
+        |> List.ofSeq
+
+    let filter =
+        { new IFilter with
+            member _.Run(x) = if x then 1 else 2 }
+"""
+    assert ("filter", 2) in [(fn.name, fn.complexity) for fn in read(source)]
 
 
 def test_given_nested_lambdas_partials_compositions_and_statements_when_reading_then_none_is_read():
@@ -491,7 +644,7 @@ and [<Foo>] b y = y
     assert names_of(source) == ["main", "a", "b"]
 
 
-def test_given_a_value_bound_to_an_object_expression_when_reading_then_it_carries_its_members_complexity():
+def test_given_a_value_set_to_an_object_expression_when_reading_then_it_carries_its_members_complexity():
     source = """
 module Demo.Resources
 
@@ -546,3 +699,95 @@ def test_given_a_project_inside_a_skipped_folder_name_when_walking_then_its_fsha
     for name in ("src/Board.fs", "test/Spec.fs", "src/obj/Gen.fs", "bin/Tool.fs"):
         write(root, name, "module Demo\nlet f x = x\n")
     assert source_files(root) == [(root / "src/Board.fs").resolve()]
+
+
+MEMBERS = """
+    member _.Pick(x) =
+        if x then 1 else 2
+    static member (+) (a, b) = a && b
+"""
+TYPES = {
+    "class": ("type Board(size: int) =", "    let half = size / 2\n    let near x = x < half || x = size"),
+    "record": ("type Board =", "    { Size: int }"),
+    "union": ("type Board =", "    | Empty\n    | Sized of int"),
+    "struct": ("[<Struct>]\ntype Board =", "    { Size: int }"),
+    "and": ("type Cell = { Side: int }\nand Board() =", "    let side = 1"),
+}
+COMMENTS = ["// a board", "/// a \"board\" = type", "(* a board *)", "(* a *) // board", "(* a\n   board *)", "// a\n    // board"]
+
+
+@pytest.mark.parametrize("nested", [False, True], ids=["module", "nested module"])
+@pytest.mark.parametrize("comment", COMMENTS)
+@pytest.mark.parametrize("kind", TYPES)
+def test_given_a_comment_after_the_equals_of_a_type_when_reading_then_it_reads_as_without_it(kind, comment, nested):
+    header, body = TYPES[kind]
+
+    def reading(note: str) -> tuple:
+        # A second type below: the first one, misread, hides what follows it.
+        lines = f"{header} {note}\n{body}{MEMBERS}\ntype Next() = {note}\n    member _.Last x = if x then 1 else 2\n"
+        if nested:
+            lines = "module Inner =\n" + "".join(f"    {line}\n" for line in lines.splitlines())
+        found, has_error = SPEC.functions(f"module Demo\n\n{lines}", PATH)
+        return [(fn.name, fn.complexity, fn.start_line, fn.end_line) for fn in found], has_error
+
+    # A comment of several lines moves what is below it, as empty lines do.
+    without = reading("\n" * comment.count("\n"))
+    assert reading(comment) == without
+    names = [name for name, *_rest in without[0]]
+    assert names == [*(["near"] if kind == "class" else []), "Pick", "+", "Last"]
+
+
+# After another `=`, a block comment with code below it, and a later one that a line comment follows, in code or in a string.
+@pytest.mark.parametrize("later", ["let b = 3 (* two *) // three", 'let s = "(* two *) // three"', 'let s = " (*) // three"'])
+@pytest.mark.parametrize("first", ["(* one *) 5", "(* one *) (* more *) 5", "(*) 5"])
+def test_given_a_block_comment_after_an_equals_when_reading_then_only_the_comment_after_it_goes(first, later):
+    source = f"module Demo\n\nlet a = {first}\ntype Board() = // a board\n    member _.Pick(x) = if x then 1 else 2\n{later}\nlet last x = x\n"
+    found, has_error = SPEC.functions(source, PATH)
+    assert ([(fn.name, fn.complexity) for fn in found], has_error) == ([("Pick", 2), ("last", 1)], False)
+
+
+def test_given_many_block_comments_after_an_equals_when_reading_then_it_takes_no_longer():
+    # A pattern that gives a comment back to try again would double its time with each one.
+    source = f"module Demo\n\nlet a = {'(* one *) ' * 200}5\nlet last x = x\n"
+    assert names_of(source) == ["last"]
+
+
+def test_given_the_text_of_such_a_comment_in_a_string_when_reading_then_it_is_left_as_written():
+    source = 'module Demo\n\ntype Board() = // a board\n    member _.Note = "type = // a // b"\n    member _.Last = 1\n'
+    assert names_of(source) == ["Note", "Last"]
+
+
+# `tests/fixtures/fsharp_operators` holds `Lib.fs` and what the Microsoft collector and Coverlet report of a test that
+# runs this, with only the methods of `Lib.fs` kept, under that name:
+#
+#     let sum = { Cents = 1 } + { Cents = 2 }
+#     -sum; 1 +. 2; (match 2 with Even -> () | Odd -> ()); Gate(3).Open 1; { Worth = 1 } + { Worth = 2 }
+#     (Line 2).Size(); { X = 1; Y = 2 }.Sum(); Pair(1).Sum 2; after 2
+@pytest.mark.parametrize("report, half", [("microsoft.xml", "66.7%"), ("coverlet.xml", "50.0%")])
+def test_given_operators_and_commented_types_when_scoring_then_each_function_has_its_own_coverage(report, half, monkeypatch, capsys):
+    monkeypatch.chdir(Path(__file__).parent / "fixtures" / "fsharp_operators")
+
+    assert run(["Lib.fs", "--coverage-report", report]) == 0
+
+    captured = capsys.readouterr()
+    assert {place: coverage for place, (coverage, _crap) in scores(captured.out).items()} == {
+        ("+.", 3): half,
+        ("-.", 9): "0.0%",
+        ("|Even|Odd|", 15): "50.0%",
+        ("+", 24): "50.0%",
+        ("-", 30): "0.0%",
+        ("~-", 36): "100.0%",
+        ("*", 38): "0.0%",
+        ("Double", 41): "0.0%",
+        ("within", 45): "100.0%",
+        ("Open", 48): half,
+        ("Shut", 54): "0.0%",
+        ("Twice", 60): "0.0%",
+        ("+", 63): "100.0%",
+        ("Size", 70): "50.0%",
+        ("Sum", 80): "100.0%",
+        ("Sum", 84): "100.0%",
+        ("Never", 87): "0.0%",
+        ("after", 90): "100.0%",
+    }
+    assert "parse errors; scored" not in captured.err
