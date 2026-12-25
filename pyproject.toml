@@ -3,6 +3,8 @@ name = "dreck"
 version = "0.1.0"
 description = "Scores each function's complexity, coverage and CRAP, worst first, with its location."
 readme = "README.md"
+license = "0BSD"
+license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
     "tree-sitter-language-pack==1.25.2",

@@ -83,3 +83,16 @@ Pass a file or a whole folder, and repeat `--coverage-report` for each one you h
 ## Credits
 
 dreck builds on [crapper](https://github.com/unclebob/crapper) and [dryer](https://github.com/unclebob/dryer) by Robert C. Martin, through [a fork of crapper](https://github.com/felipearpa/crapper) and [doppel](https://github.com/felipearpa/doppel). [The details](docs/contributing.md#where-the-code-comes-from) say what came from where.
+
+## License
+
+[0BSD](LICENSE): use it, copy it, change it and share it with no conditions. The felipearpa mark below is [not part of it](assets/README.md).
+
+<p align="center">
+  <a href="https://github.com/felipearpa">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/felipearpa-horizontal-white.svg">
+      <img src="assets/felipearpa-horizontal.svg" alt="felipearpa" width="160">
+    </picture>
+  </a>
+</p>
