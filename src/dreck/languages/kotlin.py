@@ -15,7 +15,8 @@ still a function, and a `val` is a local variable, even when it is a lambda.
 The grammar reads an annotated accessor on the line where the value ends as
 part of the property, with the named functions in it.
 The JVM class (`pkg.Outer$Inner`, `pkg.Enum$VALUE`, or `pkg.FileKt` and
-`@file:JvmName` for top-level functions) is kept for coverage lookup.
+`@file:JvmName` for top-level functions) is kept for coverage lookup, with the
+names the compiler gives a function's methods.
 
 Node names are those of the fwcd/tree-sitter-kotlin grammar shipped in
 tree-sitter-language-pack 1.25.2.
@@ -23,6 +24,7 @@ tree-sitter-language-pack 1.25.2.
 
 import re
 from pathlib import PurePosixPath
+from string import digits
 
 from dreck.coverage import BY_JVM_CLASS
 from dreck.model import Function, Jvm, Lambdas
@@ -64,6 +66,12 @@ def _is_decision(node) -> bool:
     return node.type in _DECISIONS
 
 
+def _compiled(name: str) -> str:
+    """A name, or a package's, as the compiler writes it: without the backticks the source may."""
+
+    return name.replace("`", "")
+
+
 def _type_name(data: bytes, node) -> str | None:
     if node.type == "enum_entry":
         if child_of_type(node, "class_body") is None:
@@ -82,7 +90,7 @@ def _type_chain(data: bytes, node) -> list[str]:
         if current.type in _TYPES:
             name = _type_name(data, current)
             if name:
-                names.append(name)
+                names.append(_compiled(name))
         current = current.parent
     names.reverse()
     return names
@@ -92,6 +100,19 @@ def _function_ident(node):
     if child_of_type(node, "function_body") is None:
         return None
     return child_of_type(node, "simple_identifier")
+
+
+def _identifier(name: str) -> str:
+    """A name as the compiler writes it in one it makes: each character but a letter or a digit from 0 to 9 is a `_`."""
+
+    return "".join(each if each.isalpha() or each in digits else "_" for each in name)
+
+
+def _compiled_names(name: str) -> tuple[str, str]:
+    """The name of a function's method, and the one its lambdas and local functions start with: `my_name$lambda$0`."""
+
+    compiled = _compiled(name)
+    return compiled, _identifier(compiled)
 
 
 def _property_ident(node):
@@ -141,7 +162,7 @@ _IDENTS = {"function_declaration": _function_ident, "property_declaration": _pro
 def _package(data: bytes, root) -> str | None:
     header = child_of_type(root, "package_header")
     ident = child_of_type(header, "identifier") if header is not None else None
-    return node_text(data, ident) if ident is not None else None
+    return _compiled(node_text(data, ident)) if ident is not None else None
 
 
 def _facade(source: str, path: str) -> str:
@@ -150,8 +171,10 @@ def _facade(source: str, path: str) -> str:
     found = _JVM_NAME.search(source)
     if found:
         return found.group(1)
-    stem = PurePosixPath(path).stem
-    return stem[:1].upper() + stem[1:] + "Kt"
+    stem = _identifier(PurePosixPath(path).stem)
+    if stem[0] in digits:
+        stem = f"_{stem}"
+    return stem[0].upper() + stem[1:] + "Kt"
 
 
 class _Reader:
@@ -172,15 +195,16 @@ class _Reader:
         ident = find(node) if find is not None else None
         if ident is None:
             return False
+        name = node_text(self.data, ident)
         lambdas = _lambdas(node) if node.type == "property_declaration" else None
         self.found.append(
             Function(
-                name=node_text(self.data, ident),
+                name=name,
                 complexity=complexity(node, _is_decision),
                 start_line=start_line(node),
                 end_line=end_line(node),
                 path=self.path,
-                jvm=Jvm(self._jvm_class(_type_chain(self.data, node)), lambdas),
+                jvm=Jvm(self._jvm_class(_type_chain(self.data, node)), *_compiled_names(name), lambdas),
             )
         )
         return True

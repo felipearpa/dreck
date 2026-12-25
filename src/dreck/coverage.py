@@ -23,7 +23,7 @@ from dreck import llvm
 from dreck.lcov import Record, Tool, add_call, outcomes_percent, read_lcov, value_percent
 from dreck.lines import Call, Lines, Method, blocks_percent, percent
 from dreck.methods import Origins, methods_percent
-from dreck.model import Function, Lambdas
+from dreck.model import Function, Jvm, Lambdas
 from dreck.paths import display_path
 
 
@@ -129,11 +129,12 @@ class Lookup:
     may_hold: Callable[[Reports, str], bool]
 
 
-def _of_function(name: str, methods: list[str]) -> set[str]:
-    return {method for method in methods if method == name or method.startswith((f"{name}-", f"{name}$"))}
+def _of_function(jvm: Jvm, methods: list[str]) -> set[str]:
+    starts = (f"{jvm.name}-", f"{jvm.name}$", f"{jvm.inner_name}$")
+    return {method for method in methods if method == jvm.name or method.startswith(starts)}
 
 
-def _of_lambdas(name: str, methods: list[str]) -> set[str]:
+def _of_lambdas(jvm: Jvm, methods: list[str]) -> set[str]:
     """The methods of the lambdas in a property's value, `name$lambda$<n>`, or
     `name_delegate$lambda$<n>` when it is delegated.
 
@@ -141,9 +142,9 @@ def _of_lambdas(name: str, methods: list[str]) -> set[str]:
     first cannot be told to be the property's.
     """
 
-    values = {method for method in methods if method.startswith(f"{name}$lambda$")}
-    delegates = {method for method in methods if method.startswith(f"{name}_delegate$lambda$")}
-    return delegates if _of_function(name, methods) - values else values | delegates
+    values = {method for method in methods if method.startswith(f"{jvm.inner_name}$lambda$")}
+    delegates = {method for method in methods if method.startswith(f"{jvm.inner_name}_delegate$lambda$")}
+    return delegates if _of_function(jvm, methods) - values else values | delegates
 
 
 def _telling(methods: list[JvmMethod]) -> list[JvmMethod]:
@@ -169,7 +170,7 @@ def _jvm_percent(reports: Reports, function: Function) -> float | Untold | None:
     methods = reports.jvm_methods.get(function.jvm.class_name, [])
     lambdas = function.jvm.lambdas
     named = _of_lambdas if lambdas else _of_function
-    names = named(function.name, [method.name for method in methods])
+    names = named(function.jvm, [method.name for method in methods])
     found = [method for method in methods if method.name in names]
     if lambdas is Lambdas.ON_CREATION_LINE:
         found = _telling(found)

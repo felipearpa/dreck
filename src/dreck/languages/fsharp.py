@@ -63,6 +63,8 @@ _BETWEEN = {
     "ERROR", "application_expression", "tuple_expression",
 }  # fmt: skip
 _NAME_NODES = ("identifier", "active_pattern", "op_identifier")
+# `(*)` is an operator. The loop gives nothing back, so a block comment ends at its first `*)`.
+_COMMENT_AFTER_EQUALS = re.compile(rb"(=(?:[ \t]|\(\*(?!\)).*?\*\))*+)(//[^\r\n]*)", re.DOTALL)
 
 
 def _is_guard(data: bytes, node) -> bool:
@@ -298,8 +300,10 @@ def _member_name(data: bytes, defn) -> str | None:
     name = child_of_type(defn, "property_or_ident")
     if name is None:
         return None
-    ident = name.child_by_field_name("method") or child_of_type(name, "identifier")
-    return node_text(data, ident) if ident is not None else None
+    ident = name.child_by_field_name("method") or child_of_type(name, *_NAME_NODES)
+    if ident is None:
+        return None
+    return node_text(data, ident) if ident.type == "identifier" else _pattern_name(data, ident)
 
 
 class _Reader:
@@ -352,8 +356,26 @@ class _Reader:
         return node.children
 
 
-def _functions(source: str, path: str) -> tuple[list[Function], bool]:
+def _parsed(source: str):
+    """The source and its tree, read without each line comment after an `=`.
+
+    The grammar ends a type at a comment after its `=`, and misreads its
+    members. Blanked, the comment leaves every other byte in its place.
+    """
+
     data, tree = parse(source, "fsharp")
+
+    def blank(found) -> bytes:
+        node = tree.root_node.descendant_for_byte_range(found.start(), found.start() + 1)
+        # An `=` in a string is text.
+        return found[1] + b" " * len(found[2]) if node.type == "=" else found[0]
+
+    blanked = _COMMENT_AFTER_EQUALS.sub(blank, data)
+    return (data, tree) if blanked == data else parse(blanked.decode("utf-8"), "fsharp")
+
+
+def _functions(source: str, path: str) -> tuple[list[Function], bool]:
+    data, tree = _parsed(source)
     reader = _Reader(data, path)
     stack = [tree.root_node]
     while stack:

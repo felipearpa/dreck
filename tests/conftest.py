@@ -18,7 +18,7 @@ SPEC = LanguageSpec(
     skips=lambda path: "skipped" in path.parts[1:],
     functions=lambda source, path: (
         [
-            Function(name=name, complexity=1, start_line=number, end_line=number, path=path, jvm=Jvm(name))
+            Function(name=name, complexity=1, start_line=number, end_line=number, path=path, jvm=Jvm(name, name, name))
             for number, name in enumerate(source.splitlines(), start=1)
             if name
         ],

@@ -21,10 +21,14 @@ class Lambdas(Enum):
 class Jvm:
     """What a JVM report files a function under: its class (`pkg.Outer$Inner`), and
     its name or, for a property that holds a function, only its `lambdas`. When
-    the report names none of those, the property is unscored, not at 0%.
+    the report names none of those, the property is unscored, not at 0%. `name` is
+    the compiled one, and `inner_name` what the names of the lambdas and functions
+    in it start with, where a compiler replaces the characters it does not accept.
     """
 
     class_name: str
+    name: str
+    inner_name: str
     lambdas: Lambdas | None = None
 
 

@@ -3,9 +3,10 @@ from pathlib import Path
 
 import pytest
 
+from dreck.cli import run
 from dreck.discover import source_files
 from dreck.languages.fsharp import SPEC
-from helpers import complexity_in, functions, write
+from helpers import complexity_in, functions, scores, write
 
 
 PATH = "src/Board.fs"
@@ -698,3 +699,95 @@ def test_given_a_project_inside_a_skipped_folder_name_when_walking_then_its_fsha
     for name in ("src/Board.fs", "test/Spec.fs", "src/obj/Gen.fs", "bin/Tool.fs"):
         write(root, name, "module Demo\nlet f x = x\n")
     assert source_files(root) == [(root / "src/Board.fs").resolve()]
+
+
+MEMBERS = """
+    member _.Pick(x) =
+        if x then 1 else 2
+    static member (+) (a, b) = a && b
+"""
+TYPES = {
+    "class": ("type Board(size: int) =", "    let half = size / 2\n    let near x = x < half || x = size"),
+    "record": ("type Board =", "    { Size: int }"),
+    "union": ("type Board =", "    | Empty\n    | Sized of int"),
+    "struct": ("[<Struct>]\ntype Board =", "    { Size: int }"),
+    "and": ("type Cell = { Side: int }\nand Board() =", "    let side = 1"),
+}
+COMMENTS = ["// a board", "/// a \"board\" = type", "(* a board *)", "(* a *) // board", "(* a\n   board *)", "// a\n    // board"]
+
+
+@pytest.mark.parametrize("nested", [False, True], ids=["module", "nested module"])
+@pytest.mark.parametrize("comment", COMMENTS)
+@pytest.mark.parametrize("kind", TYPES)
+def test_given_a_comment_after_the_equals_of_a_type_when_reading_then_it_reads_as_without_it(kind, comment, nested):
+    header, body = TYPES[kind]
+
+    def reading(note: str) -> tuple:
+        # A second type below: the first one, misread, hides what follows it.
+        lines = f"{header} {note}\n{body}{MEMBERS}\ntype Next() = {note}\n    member _.Last x = if x then 1 else 2\n"
+        if nested:
+            lines = "module Inner =\n" + "".join(f"    {line}\n" for line in lines.splitlines())
+        found, has_error = SPEC.functions(f"module Demo\n\n{lines}", PATH)
+        return [(fn.name, fn.complexity, fn.start_line, fn.end_line) for fn in found], has_error
+
+    # A comment of several lines moves what is below it, as empty lines do.
+    without = reading("\n" * comment.count("\n"))
+    assert reading(comment) == without
+    names = [name for name, *_rest in without[0]]
+    assert names == [*(["near"] if kind == "class" else []), "Pick", "+", "Last"]
+
+
+# After another `=`, a block comment with code below it, and a later one that a line comment follows, in code or in a string.
+@pytest.mark.parametrize("later", ["let b = 3 (* two *) // three", 'let s = "(* two *) // three"', 'let s = " (*) // three"'])
+@pytest.mark.parametrize("first", ["(* one *) 5", "(* one *) (* more *) 5", "(*) 5"])
+def test_given_a_block_comment_after_an_equals_when_reading_then_only_the_comment_after_it_goes(first, later):
+    source = f"module Demo\n\nlet a = {first}\ntype Board() = // a board\n    member _.Pick(x) = if x then 1 else 2\n{later}\nlet last x = x\n"
+    found, has_error = SPEC.functions(source, PATH)
+    assert ([(fn.name, fn.complexity) for fn in found], has_error) == ([("Pick", 2), ("last", 1)], False)
+
+
+def test_given_many_block_comments_after_an_equals_when_reading_then_it_takes_no_longer():
+    # A pattern that gives a comment back to try again would double its time with each one.
+    source = f"module Demo\n\nlet a = {'(* one *) ' * 200}5\nlet last x = x\n"
+    assert names_of(source) == ["last"]
+
+
+def test_given_the_text_of_such_a_comment_in_a_string_when_reading_then_it_is_left_as_written():
+    source = 'module Demo\n\ntype Board() = // a board\n    member _.Note = "type = // a // b"\n    member _.Last = 1\n'
+    assert names_of(source) == ["Note", "Last"]
+
+
+# `tests/fixtures/fsharp_operators` holds `Lib.fs` and what the Microsoft collector and Coverlet report of a test that
+# runs this, with only the methods of `Lib.fs` kept, under that name:
+#
+#     let sum = { Cents = 1 } + { Cents = 2 }
+#     -sum; 1 +. 2; (match 2 with Even -> () | Odd -> ()); Gate(3).Open 1; { Worth = 1 } + { Worth = 2 }
+#     (Line 2).Size(); { X = 1; Y = 2 }.Sum(); Pair(1).Sum 2; after 2
+@pytest.mark.parametrize("report, half", [("microsoft.xml", "66.7%"), ("coverlet.xml", "50.0%")])
+def test_given_operators_and_commented_types_when_scoring_then_each_function_has_its_own_coverage(report, half, monkeypatch, capsys):
+    monkeypatch.chdir(Path(__file__).parent / "fixtures" / "fsharp_operators")
+
+    assert run(["Lib.fs", "--coverage-report", report]) == 0
+
+    captured = capsys.readouterr()
+    assert {place: coverage for place, (coverage, _crap) in scores(captured.out).items()} == {
+        ("+.", 3): half,
+        ("-.", 9): "0.0%",
+        ("|Even|Odd|", 15): "50.0%",
+        ("+", 24): "50.0%",
+        ("-", 30): "0.0%",
+        ("~-", 36): "100.0%",
+        ("*", 38): "0.0%",
+        ("Double", 41): "0.0%",
+        ("within", 45): "100.0%",
+        ("Open", 48): half,
+        ("Shut", 54): "0.0%",
+        ("Twice", 60): "0.0%",
+        ("+", 63): "100.0%",
+        ("Size", 70): "50.0%",
+        ("Sum", 80): "100.0%",
+        ("Sum", 84): "100.0%",
+        ("Never", 87): "0.0%",
+        ("after", 90): "100.0%",
+    }
+    assert "parse errors; scored" not in captured.err

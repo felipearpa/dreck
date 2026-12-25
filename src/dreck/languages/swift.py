@@ -9,7 +9,7 @@ Decision points are `if`, `guard`, `for`, `while`, `repeat ... while`, each
 One `?` token serves all of those, and `,` also separates parameters and
 patterns, so each is told apart by its parent node.
 
-Functions are `func` declarations, initializers (`init`), `deinit`, and
+Functions are `func` declarations, an operator's too, initializers (`init`), `deinit`, and
 `subscript` with a body, and properties with a body: computed properties
 (getter and setter are one function), `willSet`/`didSet` observers, and a
 property whose value contains a closure at any depth. A closure in an attribute
@@ -235,7 +235,8 @@ def _held(node) -> Held | None:
 def _function_name(data: bytes, node) -> str | None:
     kind = node.type
     if kind == "function_declaration":
-        ident = child_of_type(node, "simple_identifier")
+        # An operator's name is a token of its own or a `custom_operator`, not an identifier.
+        ident = node.child_by_field_name("name")
         if ident is None or child_of_type(node, "function_body") is None:
             return None
         return node_text(data, ident)

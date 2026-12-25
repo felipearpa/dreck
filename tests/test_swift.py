@@ -3,9 +3,10 @@ from pathlib import Path
 
 import pytest
 
+from dreck.cli import run
 from dreck.discover import source_files
 from dreck.languages.swift import SPEC
-from helpers import complexity_in, functions, write
+from helpers import complexity_in, functions, scores, write
 
 
 PATH = "App/Views/Board.swift"
@@ -449,3 +450,48 @@ def test_given_a_project_inside_a_build_folder_name_when_walking_then_its_swift_
     for name in ("Sources/App/App.swift", "Pods/Lib/Lib.swift", ".build/checkouts/Dep.swift"):
         write(root, name, "func f() {}\n")
     assert source_files(root) == [(root / "Sources/App/App.swift").resolve()]
+
+
+# `tests/fixtures/swift_operators` holds `Lib.swift` and the LCOV `llvm-cov export` gives of a run of this:
+#
+#     let one = Money(cents: 1), two = Money(cents: 2)
+#     var sum = one + two
+#     sum += one
+#     _ = one == two; _ = one < two; _ = one <+> [two, one]; _ = one^^; _ = one ?? 3; _ = √two; _ = [1] == 1
+#     print(sum.twice())
+def test_given_operator_functions_when_scoring_then_each_is_a_function_with_its_own_coverage(monkeypatch, capsys):
+    monkeypatch.chdir(Path(__file__).parent / "fixtures" / "swift_operators")
+
+    assert run(["Lib.swift", "--coverage-report", "lcov.info"]) == 0
+
+    captured = capsys.readouterr()
+    assert {place: coverage for place, (coverage, _crap) in scores(captured.out).items()} == {
+        ("==", 9): "100.0%",
+        ("<", 13): "83.3%",
+        ("+", 20): "100.0%",
+        ("-", 24): "0.0%",
+        ("!", 31): "0.0%",
+        ("twice", 35): "100.0%",
+        ("+=", 41): "100.0%",
+        ("<+>", 45): "100.0%",
+        ("??", 51): "100.0%",
+        ("^^", 53): "100.0%",
+        ("√", 58): "100.0%",
+        ("<->", 62): "0.0%",
+        ("==", 66): "100.0%",
+        ("beside", 75): "0.0%",
+    }
+    assert "parse errors; scored" not in captured.err
+
+
+def test_given_an_operator_when_reading_then_its_body_is_its_own_and_its_name_no_decision():
+    source = """
+struct Flag {
+    static func && (a: Flag, b: Flag) -> Bool {
+        func local() -> Bool { a.on && b.on }
+        return local()
+    }
+    func beside() {}
+}
+"""
+    assert [(fn.name, fn.complexity) for fn in read(source)] == [("&&", 2), ("beside", 1)]
