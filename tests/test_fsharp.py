@@ -91,7 +91,7 @@ module Text =
     ]
 
 
-def test_given_a_destructured_union_value_when_reading_then_it_is_not_read():
+def test_given_a_destructured_union_when_reading_then_it_is_not_read():
     source = """
 namespace Demo
 
@@ -130,7 +130,7 @@ let inline (|Positive|_|) x = if x > 0 then Some x else None
     ]
 
 
-def test_given_a_lambda_bound_to_a_value_when_reading_then_it_is_a_function():
+def test_given_a_let_set_to_a_lambda_when_reading_then_it_is_a_function():
     source = """
 module Demo.Handlers
 
@@ -149,7 +149,7 @@ let pick = function
     ]
 
 
-def test_given_a_lambda_at_any_depth_of_the_value_when_reading_then_it_is_a_function():
+def test_given_a_lambda_at_any_depth_of_a_let_when_reading_then_it_is_a_function():
     source = """
 module Demo.Handlers
 
@@ -217,7 +217,7 @@ def test_given_a_let_in_a_block_outside_any_function_when_reading_then_only_a_na
     assert found == [("twice", 2), ("check", 1), ("after", 1)]
 
 
-def test_given_a_local_value_in_a_block_when_reading_then_the_functions_inside_it_are_read():
+def test_given_a_local_let_without_arguments_in_a_block_when_reading_then_the_functions_inside_it_are_read():
     source = """
 module Demo
 
@@ -237,7 +237,7 @@ do
     assert [(fn.name, fn.complexity) for fn in read(source)] == [("Get", 2), ("step", 2), ("inner", 2), ("half", 1)]
 
 
-def test_given_functions_and_values_joined_by_and_in_a_block_when_reading_then_nothing_is_read_twice():
+def test_given_lets_with_and_without_arguments_joined_by_and_in_a_block_when_reading_then_nothing_is_read_twice():
     source = """
 module Demo
 
@@ -256,7 +256,7 @@ do
     assert sorted((fn.name, fn.complexity) for fn in read(source)) == [("first", 2), ("shown", 2), ("third", 1)]
 
 
-def test_given_a_value_at_the_top_with_no_lambda_when_reading_then_the_named_function_inside_it_is_read():
+def test_given_a_let_at_the_top_with_no_lambda_when_reading_then_the_named_function_inside_it_is_read():
     source = """
 module Demo
 
@@ -644,7 +644,7 @@ and [<Foo>] b y = y
     assert names_of(source) == ["main", "a", "b"]
 
 
-def test_given_a_value_bound_to_an_object_expression_when_reading_then_it_carries_its_members_complexity():
+def test_given_a_value_set_to_an_object_expression_when_reading_then_it_carries_its_members_complexity():
     source = """
 module Demo.Resources
 

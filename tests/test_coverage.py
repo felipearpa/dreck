@@ -108,7 +108,7 @@ def test_given_a_class_absent_from_the_report_when_scoring_then_its_function_sco
     assert len(captured.err.splitlines()) == 1
 
 
-PROPERTIES = """\
+VALUES = """\
 package demo
 
 val state = hold {
@@ -155,10 +155,10 @@ class Board {
 """
 
 
-def test_given_properties_when_scoring_then_only_the_methods_of_their_lambdas_count(tmp_path, monkeypatch, capsys):
+def test_given_values_when_scoring_then_only_the_methods_of_their_lambdas_count(tmp_path, monkeypatch, capsys):
     # The names the Kotlin compiler gives: the lambda of a companion object's property goes to the class around it.
-    # No property's lambda has code on the line it opens on, so the names alone decide.
-    write(tmp_path, "Board.kt", PROPERTIES)
+    # No value's lambda has code on the line it opens on, so the names alone decide.
+    write(tmp_path, "Board.kt", VALUES)
     report = {
         "demo/BoardKt": [
             ("getState", 0, 100),
@@ -193,7 +193,7 @@ def test_given_properties_when_scoring_then_only_the_methods_of_their_lambdas_co
         ("stateFlow", 6): "100.0%",
         ("lazily", 9): "25.0%",
         ("runner", 12): "-",
-        # Nothing tells a lambda of the property from one of the function that shares its name.
+        # Nothing tells a lambda of the value from one of the function that shares its name.
         ("same", 13): "-",
         ("same", 16): "100.0%",
         ("sameLazily", 17): "0.0%",
@@ -261,7 +261,7 @@ private val lazily by lazy { 1 }
     assert told(unloaded, ran) == ["80.0%", "80.0%", "80.0%", "80.0%"]
 
 
-def test_given_a_property_no_method_names_when_scoring_then_only_its_own_score_differs_from_that_of_any_function(
+def test_given_a_value_no_method_names_when_scoring_then_only_its_own_score_differs_from_that_of_any_function(
     tmp_path, monkeypatch, capsys
 ):
     write(tmp_path, "Theme.kt", "package demo\n\nval local = holder { 1 }\n")
@@ -281,7 +281,7 @@ def test_given_a_property_no_method_names_when_scoring_then_only_its_own_score_d
         "dreck: --coverage-report other.xml: matches none of the files being scored",
         "dreck: Kotlin: coverage and CRAP show -",
     ]
-    # The report holds the property's class alone, which is enough to cover Kotlin.
+    # The report holds the value's class alone, which is enough to cover Kotlin.
     assert printed("theme.xml") == ({"local": "-", "open": "0.0%"}, [])
     assert printed("other.xml") == ({"local": "-", "open": "-"}, warnings)
     for narrowed in ("--changed", "--changed-functions", "Theme.kt"):

@@ -6,23 +6,24 @@ Decision points are `if`, `elif`, `for` (also its short form, `for ... ->`),
 each handler of `try ... with` (arms and handlers alike on one line or
 several; on one line a later arm is found by its `->`, so an or-pattern adds
 nothing), each `when` guard on an arm, and each `&&` / `||`. A one-arm match
-unwraps a value and adds nothing.
+only takes a union apart and adds nothing.
 Combinator calls such as `Option.map` and computation-expression binds such as
 `let!` add nothing.
 
 Functions are module- and type-level `let` functions, members, active patterns
-(named by their pattern text, `|Even|Odd|`), and module- and type-level values
-whose body contains a lambda (`fun ...` or `function ...`) or an object
-expression at any depth, with the complexity of all they hold. A function,
-lambda, or object expression inside another function stays in that function.
-Other values, such as a partial application or a composition of named
-functions, are not functions. In a block that no function contains, such as a
-`do` or an `if` of a module, a `let` function is still one and a value is a
-local variable, even when it is a lambda. A `let` with arguments whose name
+(named by their pattern text, `|Even|Odd|`), and values: module- and type-level
+`let`s without arguments whose body contains a lambda (`fun ...` or
+`function ...`) or an object expression at any depth, with the complexity of all
+they hold. A function, lambda, or object expression inside another function
+stays in that function. Any other `let` without arguments, such as a partial
+application or a composition of named functions, is not a function. In a block
+that no function contains, such as a `do` or an `if` of a module, a `let`
+function is still one and a `let` without arguments is a local variable, even
+when it is a lambda. A `let` with arguments whose name
 starts with a capital letter is read as a union case pattern, not a function.
-A value's coverage is that of the methods the compiler makes for the functions
-in it, a `let` function included, not of the code that creates it. Each
-outermost function counts, and each member of an object expression in none.
+A value's coverage is that of the methods the compiler makes for its held
+functions, not of the code that creates it. Those are the outermost functions in
+it, a `let` function included, and each member of an object expression in none.
 A `let` that is not a function, there or in a module, leaves the named
 functions and the object expressions' members in it with no function around
 them, so each is a function itself.
@@ -37,7 +38,7 @@ from pathlib import PurePosixPath
 
 from dreck.coverage import by_file_lines_and_methods
 from dreck.methods import Method, Origin
-from dreck.model import Block, Function, Held
+from dreck.model import Function, Held, Span
 from dreck.spec import LanguageSpec
 from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, outermost, parse, start_line
 
@@ -51,7 +52,7 @@ _DECISIONS = {
 _LOGIC = {"&&", "||"}
 _MATCHES = {"match_expression", "function_expression"}
 # An object expression's members carry logic as a lambda does.
-_FUNCTION_VALUES = ("fun_expression", "function_expression", "object_expression")
+_LAMBDAS_AND_OBJECTS = ("fun_expression", "function_expression", "object_expression")
 _WRAPPERS = {"paren_expression", "begin_end_expression", "typecast_expression"}
 # What can end a line of code without running anything there. The grammar adds a `;` between lines of a list.
 _CLOSERS = {")", "}", "]", "|]", "|}", ";"}
@@ -98,8 +99,8 @@ def _holds_one_line_arm(data: bytes, rule) -> bool:
 
 def _is_counted_arm(data: bytes, node) -> bool:
     # A handler always adds one: the body can finish without one. A match
-    # with two or more arms adds one per arm; with one it only unwraps a
-    # value and adds nothing. Only its first arm can be that one, and it is
+    # with two or more arms adds one per arm; with one it only takes
+    # a union apart and adds nothing. Only its first arm can be that one, and it is
     # alone when no other `rule` follows it and no later arm shares its line.
     if node.type != "rule":
         return False
@@ -161,7 +162,7 @@ def _function_name(data: bytes, left) -> str | None:
 
     if left.type == "value_declaration_left":
         # The grammar reads some functions with a return type, `let f x : T =`,
-        # as a value whose pattern is the name followed by its arguments.
+        # as one without arguments, whose pattern is the name followed by them.
         pattern = _name_pattern(left)
         takes_arguments = pattern is not None and pattern.named_child_count > 1
         return _named_function(data, pattern.named_children[0]) if takes_arguments else None
@@ -186,12 +187,12 @@ def _is_local(defn) -> bool:
 
 
 def _value_name(data: bytes, left, body) -> str | None:
-    """The name of a value that holds a function, or None for any other `let`."""
+    """The name of a value, or None for any other `let`."""
 
     pattern = _name_pattern(left) if left.type == "value_declaration_left" else None
     if pattern is None or pattern.named_child_count > 1:
         return None
-    if _is_local(left.parent) or not any(nodes_of_type(body, *_FUNCTION_VALUES)):
+    if _is_local(left.parent) or not any(nodes_of_type(body, *_LAMBDAS_AND_OBJECTS)):
         return None
     return node_text(data, pattern)
 
@@ -238,17 +239,17 @@ def _code_line(node) -> int:
     return start_line(code or node)
 
 
-def _own_blocks(data: bytes, node) -> Iterator[Block]:
-    """The functions `node` itself is or declares: a lambda, an object expression, or the `let` functions of a value."""
+def _own_functions(data: bytes, node) -> Iterator[Span]:
+    """What `node` itself is or declares in a value: a lambda, an object expression, or `let` functions."""
 
-    if node.type in _FUNCTION_VALUES:
+    if node.type in _LAMBDAS_AND_OBJECTS:
         # `fun a -> fun b -> …` compiles to one method.
         if node.parent.type != "fun_expression":
-            yield Block(start_line(node), _code_end(node), _code_line(node))
+            yield Span(start_line(node), _code_end(node), _code_line(node))
     elif node.type == "function_or_value_defn":
         for start, left, body in _bindings(node):
             if _function_name(data, left) is not None:
-                yield Block(start_line(start), _code_end(body), start_line(body))
+                yield Span(start_line(start), _code_end(body), start_line(body))
 
 
 def _is_compiled_apart(node) -> bool:
@@ -256,40 +257,40 @@ def _is_compiled_apart(node) -> bool:
 
     if node.type in {"list_expression", "array_expression"}:
         # One with a `yield!` can be a sequence, made by a class of its own. One in a function or a `let` is of a list there.
-        within = nodes_of_type(node, "prefixed_expression", outside=(*_FUNCTION_VALUES, "function_or_value_defn"))
+        within = nodes_of_type(node, "prefixed_expression", outside=(*_LAMBDAS_AND_OBJECTS, "function_or_value_defn"))
         return any(child_of_type(it, "yield!") for it in within)
     return node.type == "ce_expression" or (node.type == "prefixed_expression" and child_of_type(node, "lazy") is not None)
 
 
-def _held(data: bytes, value) -> Held | None:
-    """What a value holds: the functions in it,
+def _held(data: bytes, body) -> Held | None:
+    """What a value with this body holds: the functions in it,
     at any depth; the members of each object expression that is in none of them; and
     the lines with code that is compiled apart and in none of them. The line a
     function opens on, in such code, is one: that code creates it there. None when
     its only functions are in code the grammar cannot parse."""
 
-    blocks: list[Block] = []
-    members: list[Block] = []
+    spans: list[Span] = []
+    members: list[Span] = []
     shared: set[int] = set()
-    stack = [(value, False, False)]
+    stack = [(body, False, False)]
     while stack:
         node, inside, apart = stack.pop()
-        own = list(_own_blocks(data, node))
-        blocks.extend(own)
+        own = list(_own_functions(data, node))
+        spans.extend(own)
         if node.type == "object_expression" and not inside:
-            members.extend(Block(start_line(it), _code_end(it)) for it in outermost(node, "member_defn"))
+            members.extend(Span(start_line(it), _code_end(it)) for it in outermost(node, "member_defn"))
         apart = not inside and (apart or _is_compiled_apart(node))
         if apart and (own or (not node.children and node.type not in _CLOSERS)):
             shared.add(start_line(node))
         inside = inside or bool(own)
         stack.extend((child, inside, apart) for child in reversed(_code(node.children)))
-    if not blocks:
+    if not spans:
         return None
-    return Held(tuple(blocks), _is_just_a_lambda(value), members=tuple(members), shared_lines=frozenset(shared))
+    return Held(tuple(spans), _is_just_a_lambda(body), object_members=tuple(members), shared_lines=frozenset(shared))
 
 
 def _is_just_a_lambda(body) -> bool:
-    """Whether a value is a lambda, also in parentheses or with its type. The compiler makes a method of it, as of a `let` function."""
+    """Whether a `let` is set to a lambda, also in parentheses or with its type. The compiler makes a method of it, as of a `let` function."""
 
     while body.type in _WRAPPERS and child_of_type(body, ":>", ":?>") is None and (code := _code(body.named_children)):
         body = code[0]
@@ -392,8 +393,8 @@ _NOT_CODE = re.compile(r"^\.c?ctor$|^[gs]et_")
 
 
 def _origin(function: Function, method: Method) -> Origin | None:
-    """The line a method was made for a function in the value on. A value that is
-    just a lambda is a method, under a name that can differ from the source's:
+    """The line a method was made for a function in the value on. A value set
+    to just a lambda is a method, under a name that can differ from the source's:
     `op_PlusDot` for `(+.)`, or what `CompiledName` says. One named as an
     accessor is told from a property's by the value having that very name."""
 
@@ -401,7 +402,7 @@ def _origin(function: Function, method: Method) -> Origin | None:
     if made:
         return Origin(int(made[-1]), is_value=False)
     if function.held.is_just_a_lambda and (method.name == function.name.strip("`") or not _NOT_CODE.search(method.name)):
-        return Origin(function.held.blocks[0].start, is_value=True)
+        return Origin(function.held.spans[0].start, is_value=True)
     return None
 
 

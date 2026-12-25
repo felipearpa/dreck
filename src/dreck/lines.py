@@ -7,7 +7,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from typing import NamedTuple
 
-from dreck.model import Block, Function, Held
+from dreck.model import Function, Held, Span
 
 LineCounts = dict[int, tuple[int, int]]
 
@@ -31,7 +31,7 @@ def sum_within(counts: LineCounts, function: Function) -> tuple[int, int]:
 
 
 def outcomes_or_lines_percent(outcomes: tuple[int, int], branchless: Sequence[tuple[int, int]]) -> float:
-    """The coverage of the functions of a value together: `outcomes` are those of all their branches,
+    """The coverage of the held functions of a value together: `outcomes` are those of all their branches,
     `branchless` the lines of each function that has none, both as (covered, total).
 
     Outcomes decide when there are any, and a function without a branch then
@@ -82,44 +82,44 @@ class Lines(dict):
         return percent(covered, total) if total else percent(*sum_within(self, function))
 
 
-def ran_between(lines: Lines, block: Block) -> bool | None:
-    """Whether a line strictly between the block's first and last ran; None when the report lists none.
+def ran_between(lines: Lines, span: Span) -> bool | None:
+    """Whether a line strictly between a held function's first and last ran; None when the report lists none.
 
-    The code that creates a block runs on the lines it opens and closes on,
-    so only those between are the block's alone.
+    The code that creates the function runs on the lines it opens and closes on,
+    so only those between are the function's alone.
     """
 
-    between = [lines[number][0] for number in range(block.start + 1, block.end) if number in lines]
+    between = [lines[number][0] for number in range(span.start + 1, span.end) if number in lines]
     return any(between) if between else None
 
 
-def called_lines(lines: Lines, block: Block, was_called: bool) -> tuple[int, int]:
-    """The lines inside a block, how many ran and how many there are.
+def called_lines(lines: Lines, span: Span, was_called: bool) -> tuple[int, int]:
+    """The lines of a held function, how many ran and how many there are.
 
-    The line a block opens on also creates it, so `was_called`, whether a block
-    that opens there was, tells whether it ran. It counts when the report has
-    it, or when the block has no other. The others go by their counts, and none
-    ran in a block never called.
+    The line it opens on also creates it, so `was_called`, whether one that
+    opens there was, tells whether that line ran. It counts when the report has
+    it, or when the function has no other. The others go by their counts, and
+    none ran in a function never called.
     """
 
-    inside = [lines[number][0] for number in range(block.start + 1, block.end + 1) if number in lines]
-    opening = 1 if block.start in lines or not inside else 0
+    inside = [lines[number][0] for number in range(span.start + 1, span.end + 1) if number in lines]
+    opening = 1 if span.start in lines or not inside else 0
     return opening + sum(inside) if was_called else 0, opening + len(inside)
 
 
-def blocks_percent(lines: Lines, held: Held, is_block: Callable[[str], bool]) -> float | None:
-    """The share of the lines inside a value's `blocks` that ran; None when the report does not list every one.
+def value_lines_percent(lines: Lines, held: Held, is_held: Callable[[str], bool]) -> float | None:
+    """The share of the lines of a value's held functions that ran; None when the report does not list every one.
 
-    `is_block` tells a listed block by its name. A line that lists fewer names
-    than the value opens blocks there leaves one out.
+    `is_held` tells a listed held function by its name. A line that lists fewer
+    names than the value opens held functions there leaves one out.
     """
 
     listed: dict[int, dict[str, int]] = {}
     for call in lines.calls:
-        if is_block(call.name):
+        if is_held(call.name):
             names = listed.setdefault(call.line, {})
             names[call.name] = names.get(call.name, 0) + call.count
-    opened = Counter(block.start for block in held.blocks)
+    opened = Counter(span.start for span in held.spans)
     if any(len(listed.get(start, {})) < count for start, count in opened.items()):
         return None
-    return percent(*added(called_lines(lines, block, any(listed[block.start].values())) for block in held.blocks))
+    return percent(*added(called_lines(lines, span, any(listed[span.start].values())) for span in held.spans))

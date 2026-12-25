@@ -160,7 +160,7 @@ interface Drawable {
     assert names_of(source) == [("render", "demo.Shape")]
 
 
-def test_given_an_init_block_a_constructor_and_accessors_when_reading_then_their_functions_are_found_and_their_values_are_not():
+def test_given_an_init_block_a_constructor_and_accessors_when_reading_then_their_functions_are_found_and_their_local_properties_are_not():
     source = """
 package demo
 
@@ -204,7 +204,7 @@ class Board(val onTap: () -> Unit = {}) {
     ]
 
 
-def test_given_properties_when_reading_then_those_whose_value_holds_a_function_are_found_beside_the_functions():
+def test_given_properties_when_reading_then_the_values_are_found_beside_the_other_functions():
     source = """
 package demo
 
@@ -283,7 +283,7 @@ val apart = hold { 1 }
         ("radius", "demo.Shape$CIRCLE", 1, 41, 41, True),
         ("area", "demo.Shape$CIRCLE", 1, 42, 42, False),
         ("sides", "demo.Shape", 1, 45, 45, True),
-        # An annotated accessor that starts where the value ends is part of the property; one on a line of its own is not.
+        # An annotated accessor that starts where the initializer ends is part of the property; one on a line of its own is not.
         ("joined", "demo.BoardKt", 2, 48, 53, True),
         ("apart", "demo.BoardKt", 1, 54, 54, True),
         ("beside", "demo.BoardKt", 2, 56, 56, False),
@@ -291,7 +291,7 @@ val apart = hold { 1 }
 
 
 @pytest.mark.parametrize(
-    ("value", "shares"),
+    ("initializer", "shares"),
     [
         ("= hold { 1 }", True),
         ("=\n    hold { 1 }", True),
@@ -315,8 +315,8 @@ val apart = hold { 1 }
         ("by sequence()\n    .map { 1 }\n    .asDelegate()", True),
     ],
 )
-def test_given_a_property_when_reading_then_it_says_whether_code_in_it_is_on_the_line_that_creates_it(value, shares):
-    (found,) = read(f"package demo\n\nval value {value}\n")
+def test_given_a_value_when_reading_then_it_says_whether_a_held_function_has_code_on_the_line_that_creates_it(initializer, shares):
+    (found,) = read(f"package demo\n\nval held {initializer}\n")
     assert found.jvm.lambdas is (Lambdas.ON_CREATION_LINE if shares else Lambdas.APART)
 
 
@@ -506,7 +506,7 @@ def test_given_a_name_in_backticks_when_scoring_then_its_methods_are_found_and_i
         ("`held ran`", 83): "100.0%",
         ("`held never ran`", 86): "0.0%",
         ("`lazy ran`", 89): "100.0%",
-        # The property's lambda and the function's are named alike.
+        # The value's lambda and the function's are named alike.
         ("`shares a name`", 92): "-",
         ("`shares a name`", 96): "66.7%",
     }

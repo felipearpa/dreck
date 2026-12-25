@@ -6,13 +6,13 @@ Decision points are `if`, `for`, `while`, `do ... while`, each `when` arm
 
 Functions are those with a body that are not inside another function, a
 lambda, or an anonymous object; those stay in the enclosing function. A
-property of a file, class, or object is one too when its value or delegate
-contains a lambda, an anonymous function, or an anonymous object at any depth;
-its complexity is that of the whole declaration. An annotation or an accessor
-is not in the value. Constructors, `init` blocks, property accessors, and
+property of a file, class, or object is one too, a value, when its initializer
+or delegate contains a lambda, an anonymous function, or an anonymous object at
+any depth; its complexity is that of the whole declaration. An annotation or an
+accessor is in neither. Constructors, `init` blocks, property accessors, and
 abstract functions are not read. In the block of one, a named function is
 still a function, and a `val` is a local variable, even when it is a lambda.
-The grammar reads an annotated accessor on the line where the value ends as
+The grammar reads an annotated accessor on the line where the initializer ends as
 part of the property, with the named functions in it.
 The JVM class (`pkg.Outer$Inner`, `pkg.Enum$VALUE`, or `pkg.FileKt` and
 `@file:JvmName` for top-level functions) is kept for coverage lookup, with the
@@ -41,7 +41,7 @@ _LAMBDAS = {"lambda_literal", "anonymous_function"}
 _NESTING = _LAMBDAS | {"object_literal"}
 # What holds the properties; one in any other place is a local variable, or in code the grammar failed to parse.
 _MEMBERS = {"source_file", "class_body", "enum_class_body"}
-_NOT_VALUE = {"annotation", "getter", "setter"}
+_NOT_INITIALIZER = {"annotation", "getter", "setter"}
 _DECISIONS = {
     "if_expression",
     "for_statement",
@@ -116,12 +116,12 @@ def _compiled_names(name: str) -> tuple[str, str]:
 
 
 def _property_ident(node):
-    """None for a property that takes its value apart, `val (a, b) = ...`, and one whose value holds no function."""
+    """None for a property that declares several names, `val (a, b) = ...`, and one that holds no function."""
 
     variable = child_of_type(node, "variable_declaration")
     if variable is None or node.parent.type not in _MEMBERS:
         return None
-    if not any(nodes_of_type(node, *_NESTING, outside=_NOT_VALUE)):
+    if not any(nodes_of_type(node, *_NESTING, outside=_NOT_INITIALIZER)):
         return None
     ident = child_of_type(variable, "simple_identifier")
     # In code it cannot parse, the grammar can give a property an empty name.
@@ -137,7 +137,7 @@ def _starts_on_opening_line(function) -> bool:
 
 
 def _lambdas(node) -> Lambdas:
-    """Where the functions in a property's value have their code: whether creating the property runs a line with some of it.
+    """Where the held functions of a property have their code: whether creating the property runs a line with some of it.
 
     A function inside another is created when that one runs, and one in an
     anonymous object's body when a member of the object does, or as part of
@@ -150,7 +150,7 @@ def _lambdas(node) -> Lambdas:
         if current.type in _LAMBDAS:
             if _starts_on_opening_line(current):
                 return Lambdas.ON_CREATION_LINE
-        elif current.type not in _NOT_VALUE | {"class_body"}:
+        elif current.type not in _NOT_INITIALIZER | {"class_body"}:
             stack.extend(current.children)
     return Lambdas.APART
 

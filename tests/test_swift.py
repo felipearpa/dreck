@@ -73,7 +73,7 @@ struct Cell {
     ]
 
 
-def test_given_a_closure_at_any_depth_of_the_value_when_reading_then_the_property_is_a_function():
+def test_given_a_closure_at_any_depth_of_the_initializer_when_reading_then_the_property_is_a_function():
     source = """
 let queue = Queue(jobs: [Job(run: { start() })])
 
@@ -98,7 +98,7 @@ enum Style {
     ]
 
 
-def test_given_no_closure_in_the_value_when_reading_then_the_property_is_not_read():
+def test_given_no_closure_in_the_initializer_when_reading_then_the_property_is_not_read():
     source = """
 struct Cell {
     let handler: (Int) -> Int

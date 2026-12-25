@@ -1,4 +1,4 @@
-"""A property holding a closure, from compiled code and its reports to the printed coverage.
+"""A value, a property that holds a closure, from compiled code and its reports to the printed coverage.
 
 `tests/fixtures/swift_closures` holds `Box.swift` and its two reports, the output of:
 
@@ -80,7 +80,7 @@ def test_given_one_compiled_sample_when_reading_its_three_kinds_of_report_then_l
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_given_a_property_holding_a_closure_when_scoring_then_only_the_closures_lines_count(kind, box, monkeypatch, capsys):
+def test_given_a_value_when_scoring_then_only_its_closures_lines_count(kind, box, monkeypatch, capsys):
     found = printed(capsys, "--coverage-report", report(kind, box, monkeypatch))
 
     assert found == {
@@ -119,7 +119,7 @@ def test_given_a_property_holding_a_closure_when_scoring_then_only_the_closures_
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_given_a_report_that_lists_no_functions_when_scoring_then_a_property_holding_a_closure_is_unscored(
+def test_given_a_report_that_lists_no_functions_when_scoring_then_a_value_is_unscored(
     kind, box, monkeypatch, capsys
 ):
     path = report(kind, box, monkeypatch, without_functions=True)
@@ -152,7 +152,7 @@ def test_given_a_report_that_lists_no_functions_when_scoring_then_a_property_hol
             "FN:2,$sfU_\nFN:4,$svW\nFNDA:1,$sfU_\nFNDA:0,$svW\nDA:2,1\nDA:4,0\n",
             "50.0%",
         ),
-        # A closure in an attribute is not in the value.
+        # A closure in an attribute is no held function.
         (
             "class A {\n  @Kept(by: { 3 })\n  var board = { 1 }\n}\n",
             "FN:2,$sfU_\nFN:3,$sfU_\nFNDA:0,$sfU_\nFNDA:1,$sfU_\nDA:2,1\nDA:3,1\n",
@@ -160,7 +160,7 @@ def test_given_a_report_that_lists_no_functions_when_scoring_then_a_property_hol
         ),
     ],
 )
-def test_given_a_report_that_lists_some_of_a_propertys_code_when_scoring_then_it_must_list_all_of_it(
+def test_given_a_report_that_lists_some_of_a_values_held_functions_when_scoring_then_it_must_list_all_of_it(
     source, rows, expected, tmp_path, monkeypatch, capsys
 ):
     write(tmp_path, "Board.swift", source)
@@ -197,7 +197,7 @@ def test_given_closures_that_share_a_line_when_one_ran_then_each_counts_its_own_
     assert printed(capsys, "--coverage-report", "lcov.info") == {"board": expected}
 
 
-def test_given_a_file_the_report_leaves_out_when_scoring_then_only_a_property_holding_a_closure_is_unscored(
+def test_given_a_file_the_report_leaves_out_when_scoring_then_only_a_value_is_unscored(
     tmp_path, monkeypatch, capsys
 ):
     # LLVM leaves out a file that holds nothing but a macro's closures.
@@ -256,7 +256,7 @@ def test_given_a_file_in_two_profiles_when_scoring_then_calls_add_up_and_both_mu
 
 
 @pytest.mark.parametrize("without_functions", [False, True])
-def test_given_a_changed_file_when_scoring_it_alone_then_each_property_scores_as_in_a_full_run(
+def test_given_a_changed_file_when_scoring_it_alone_then_each_value_scores_as_in_a_full_run(
     without_functions, box, monkeypatch, capsys
 ):
     write(box.parent, "Other.swift", "let other = { 1 }\n")

@@ -12,13 +12,13 @@ patterns, so each is told apart by its parent node.
 Functions are `func` declarations, an operator's too, initializers (`init`), `deinit`, and
 `subscript` with a body, and properties with a body: computed properties
 (getter and setter are one function), `willSet`/`didSet` observers, and a
-property whose value contains a closure at any depth. A closure in an attribute
-is not in the value. A property in a block of statements is a local variable,
-not a function. Functions nested in another function and closures stay in the
+property whose initializer contains a closure at any depth. A closure in an
+attribute is not in the initializer. A property in a block of statements is a
+local variable, not a function. Functions nested in another function and closures stay in the
 enclosing function.
 
-A property whose value contains a closure is scored by the lines of its
-closures and observers. The compiler lists each as a function of its own, on
+A property whose initializer contains a closure is a value: its closures and
+observers are its held functions, and it is scored by their lines. The compiler lists each as a function of its own, on
 the line of its brace: a closure's mangled name ends in `fU_`, `fU0_` and so on
 (an autoclosure's, which is an argument and no closure of the source, in
 `fu_`), an observer's in `vw` or `vW`, and in `Z` after that when it is static.
@@ -30,8 +30,8 @@ tree-sitter-language-pack 1.25.2.
 import re
 from pathlib import PurePosixPath
 
-from dreck.coverage import by_file_lines_and_blocks
-from dreck.model import Block, Function, Held
+from dreck.coverage import by_file_lines_and_held_functions
+from dreck.model import Function, Held, Span
 from dreck.spec import LanguageSpec
 from dreck.treesitter import child_of_type, complexity, end_line, node_text, nodes_of_type, outermost, parse, start_line
 
@@ -66,7 +66,7 @@ _QUESTION_PARENTS = {"ternary_expression", "navigation_expression", "call_expres
 _WHERE_PARENTS = {"for_statement", "catch_block"}
 _PROPERTY_BODIES = {"computed_property", "willset_didset_block"}
 # How the mangled name of a closure or an observer ends.
-_BLOCK_NAME = re.compile(r"(?:fU\d*_|v[wW]Z?)$")
+_HELD_NAME = re.compile(r"(?:fU\d*_|v[wW]Z?)$")
 
 
 def _blank(text: str) -> str:
@@ -200,36 +200,36 @@ def _is_local(node) -> bool:
 
 
 def _property_name(data: bytes, node) -> str | None:
-    """The name of the first property in the declaration with a body or a closure in its value."""
+    """The name of the first property in the declaration with a body or a closure in its initializer."""
 
     ident = None
     for index, child in enumerate(node.children):
         if child.type == "pattern":
             ident = child_of_type(child, "simple_identifier")
             continue
-        is_value = node.field_name_for_child(index) == "value"
-        has_body = child.type in _PROPERTY_BODIES or (is_value and any(nodes_of_type(child, "lambda_literal")))
+        is_initializer = node.field_name_for_child(index) == "value"
+        has_body = child.type in _PROPERTY_BODIES or (is_initializer and any(nodes_of_type(child, "lambda_literal")))
         if has_body and ident is not None:
             return node_text(data, ident)
     return None
 
 
 def _held(node) -> Held | None:
-    """The lines of each closure in a property's value, and of each observer beside one.
+    """The held functions of a property: each closure in its initializer, and each observer beside one.
 
-    A closure inside another is part of its code. None when the value has no closure.
+    A closure inside another is part of its code. None when the property holds no closure.
     """
 
     if node.type != "property_declaration":
         return None
-    values = (child for index, child in enumerate(node.children) if node.field_name_for_child(index) == "value")
-    closures = [closure for value in values for closure in outermost(value, "lambda_literal")]
+    initializers = (child for index, child in enumerate(node.children) if node.field_name_for_child(index) == "value")
+    closures = [closure for initializer in initializers for closure in outermost(initializer, "lambda_literal")]
     if not closures:
         return None
     observers = nodes_of_type(node, "willset_clause", "didset_clause", outside={"lambda_literal"})
     # An observer's brace can be on the line after its name.
-    spans = [(closure, closure) for closure in closures] + [(child_of_type(it, "{") or it, it) for it in observers]
-    return Held(tuple(sorted(Block(start_line(opening), end_line(block)) for opening, block in spans)))
+    held = [(closure, closure) for closure in closures] + [(child_of_type(it, "{") or it, it) for it in observers]
+    return Held(tuple(sorted(Span(start_line(opening), end_line(function)) for opening, function in held)))
 
 
 def _function_name(data: bytes, node) -> str | None:
@@ -300,6 +300,6 @@ SPEC = LanguageSpec(
     skips=_skips,
     functions=_functions,
     reports="Xcode derived data or a swift test export",
-    lookup=by_file_lines_and_blocks(lambda name: _BLOCK_NAME.search(name) is not None),
+    lookup=by_file_lines_and_held_functions(lambda name: _HELD_NAME.search(name) is not None),
     prunes=_TOOL_FOLDERS,
 )

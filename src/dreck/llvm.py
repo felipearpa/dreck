@@ -203,7 +203,7 @@ def _listed(functions: list, named: dict[str, str]) -> dict[str, list[Call]]:
 
     One that names several files belongs to the file its first region is in, as
     in the LCOV `llvm-cov` writes. A region starts with its first line, and its
-    sixth value is the index of its file.
+    sixth item is the index of its file.
     """
 
     found: dict[str, list[Call]] = {}

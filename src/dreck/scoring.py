@@ -70,7 +70,7 @@ def _spec(function: Function) -> LanguageSpec:
     return spec_of(Path(function.path))
 
 
-def _held(reports: Reports, function: Function) -> bool:
+def _holds_file_or_class(reports: Reports, function: Function) -> bool:
     return _spec(function).lookup.holds(reports, function)
 
 
@@ -79,11 +79,11 @@ def _uncovered(reports: Reports, functions: list[Function], unchanged: _Unchange
     then of the unchanged files' functions until each language is answered."""
 
     needed = {_spec(function) for function in functions}
-    needed -= {_spec(function) for function in functions if _held(reports, function)}
+    needed -= {_spec(function) for function in functions if _holds_file_or_class(reports, function)}
     if needed:
         asked = unchanged.functions(lambda spec, path: spec in needed and spec.lookup.may_hold(reports, path))
         for function in asked:
-            if _spec(function) in needed and _held(reports, function):
+            if _spec(function) in needed and _holds_file_or_class(reports, function):
                 needed.discard(_spec(function))
                 if not needed:
                     break
@@ -104,10 +104,10 @@ def _percent(reports: Reports, function: Function, uncovered: set[LanguageSpec])
 
 
 def _holds_any(reports: Reports, functions: list[Function], unchanged: _UnchangedFiles) -> bool:
-    if any(_held(reports, function) for function in functions):
+    if any(_holds_file_or_class(reports, function) for function in functions):
         return True
     asked = unchanged.functions(lambda spec, path: spec.lookup.may_hold(reports, path))
-    return any(_held(reports, function) for function in asked)
+    return any(_holds_file_or_class(reports, function) for function in asked)
 
 
 def _unmatched(coverage: Coverage, functions: list[Function], unchanged: _UnchangedFiles) -> list[str]:

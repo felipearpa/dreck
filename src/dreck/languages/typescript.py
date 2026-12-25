@@ -8,13 +8,13 @@ forms `&&=`, `||=`, and `??=` add nothing.
 
 Functions are `function` declarations, methods of a class, and fields of a
 class and constants or variables at the top of the file, or of a namespace,
-whose value contains a function at any depth, outside any class in the value.
+whose initializer contains a function at any depth, outside any class in it.
 The methods and fields of such a class are functions themselves, unless the
-value also contains a function outside it. Everything inside a function, bound
+initializer also contains a function outside it. Everything inside a function, bound
 to a name or not, stays part of it.
 
-A constant or field whose value contains a function is scored by the outermost
-functions in the value, the methods of a class or an object in it included: a
+Such a constant or field is a value. Its held functions are the outermost ones
+in the initializer, the methods of a class or an object in it included: a
 report lists each on the line it opens on, which the code that creates it
 also runs.
 
@@ -29,7 +29,7 @@ import re
 from pathlib import PurePosixPath
 
 from dreck.coverage import BY_FILE_OUTCOMES_AND_CALLS
-from dreck.model import Block, Function, Held, Landmarks
+from dreck.model import Function, Held, Landmarks, Span
 from dreck.spec import LanguageSpec
 from dreck.treesitter import complexity, end_line, node_text, nodes_of_type, outermost, parse, start_line
 
@@ -57,10 +57,10 @@ _DECISIONS = {
 }
 _OPERATORS = {"&&", "||", "??"}
 _DECLARATIONS = {"function_declaration", "generator_function_declaration"}
-_FUNCTION_VALUES = {"arrow_function", "function_expression", "generator_function"}
-_FUNCTIONS = _DECLARATIONS | _FUNCTION_VALUES | {"method_definition"}
-# What a constant or field that holds a function is scored by.
-_BLOCKS = _FUNCTION_VALUES | {"method_definition"}
+_FUNCTION_EXPRESSIONS = {"arrow_function", "function_expression", "generator_function"}
+_FUNCTIONS = _DECLARATIONS | _FUNCTION_EXPRESSIONS | {"method_definition"}
+# What a constant or field can hold.
+_HELD = _FUNCTION_EXPRESSIONS | {"method_definition"}
 _FIELDS = {"public_field_definition", "field_definition"}
 _NAMESPACES = {"internal_module", "module"}
 # A parameter's default value is its `value` in TypeScript; anywhere else, and in JavaScript, it is a pattern.
@@ -90,15 +90,15 @@ def _is_top_level(declaration) -> bool:
     return holder.parent is None or holder.parent.type in _NAMESPACES
 
 
-def _holds_function(binding) -> bool:
-    """Whether the value of a constant or field contains a function outside any class.
+def _holds_function(node) -> bool:
+    """Whether the initializer of a constant or field contains a function outside any class.
 
-    A class in the value keeps its methods and fields as functions of their own,
+    A class in it keeps its methods and fields as functions of their own,
     so a callback added to one method does not fold the others into the constant.
     """
 
-    value = binding.child_by_field_name("value")
-    return value is not None and any(nodes_of_type(value, *_BLOCKS, outside={"class"}))
+    initializer = node.child_by_field_name("value")
+    return initializer is not None and any(nodes_of_type(initializer, *_HELD, outside={"class"}))
 
 
 def _is_function_constant(declarator) -> bool:
@@ -158,28 +158,23 @@ def _single_outcomes(data: bytes, node) -> tuple[int, ...]:
     return tuple(start_line(each) for each in found if _has_single_outcome(data, each))
 
 
-def _blocks(value) -> tuple[Block, ...]:
-    """The lines of each outermost function in the value of a constant or field, the methods of a class or an object in it included."""
-
-    return tuple(Block(start_line(block), end_line(block)) for block in outermost(value, *_BLOCKS))
-
-
 def _creation_branches(node) -> tuple[tuple[int, int], ...]:
-    """The first and last line of each branch of a constant or field outside the functions in it."""
+    """The first and last line of each branch of a value outside its held functions."""
 
-    found = nodes_of_type(node, *_DECISIONS, *_OPERATORS, "?.", outside=_BLOCKS)
+    found = nodes_of_type(node, *_DECISIONS, *_OPERATORS, "?.", outside=_HELD)
     # An operator is a token of its expression.
     branches = (each.parent if each.type in _OPERATORS | {"?.", "optional_chain"} else each for each in found if _is_decision(each))
     return tuple((start_line(branch), end_line(branch)) for branch in branches)
 
 
 def _held(node) -> Held | None:
-    """The functions in the value of a constant or a field; None for any other function, which has no value."""
+    """What a constant or a field holds; None for any other function, which has no initializer."""
 
-    value = node.child_by_field_name("value")
-    if value is None:
+    initializer = node.child_by_field_name("value")
+    if initializer is None:
         return None
-    return Held(_blocks(value), value.type in _FUNCTION_VALUES, creation_branches=_creation_branches(node))
+    functions = tuple(Span(start_line(each), end_line(each)) for each in outermost(initializer, *_HELD))
+    return Held(functions, initializer.type in _FUNCTION_EXPRESSIONS, creation_branches=_creation_branches(node))
 
 
 def _functions(source: str, path: str) -> tuple[list[Function], bool]:

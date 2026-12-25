@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 
 class Lambdas(Enum):
-    """Where the lambdas in the value of a property have their code.
+    """Where the lambdas a value holds have their code.
 
     A report that counts by line says that code on the line that creates a
     lambda ran as soon as the lambda is created.
@@ -20,10 +20,10 @@ class Lambdas(Enum):
 @dataclass(frozen=True)
 class Jvm:
     """What a JVM report files a function under: its class (`pkg.Outer$Inner`), and
-    its name or, for a property that holds a function, only its `lambdas`. When
-    the report names none of those, the property is unscored, not at 0%. `name` is
-    the compiled one, and `inner_name` what the names of the lambdas and functions
-    in it start with, where a compiler replaces the characters it does not accept.
+    its name or, for a value, only its `lambdas`. When the report names none of
+    those, the value is unscored, not at 0%. `name` is the compiled one, and
+    `inner_name` what the names of the lambdas and functions in it start with,
+    where a compiler replaces the characters it does not accept.
     """
 
     class_name: str
@@ -51,10 +51,10 @@ class Landmarks:
     file_start: int = 1
 
 
-class Block(NamedTuple):
-    """The first and last line of a piece of code that a report lists as a function
-    of its own. `code` is the first line of what it runs, below `start` when it
-    only opens there; 0 when its lookup does not read it.
+class Span(NamedTuple):
+    """The first and last line of a function in a value. `code` is the first line of
+    what it runs, below `start` when it only opens there; 0 when its lookup does not
+    read it.
     """
 
     start: int
@@ -64,20 +64,23 @@ class Block(NamedTuple):
 
 @dataclass(frozen=True)
 class Held:
-    """What a property, field, constant or value that holds a function has in it: its `blocks` alone decide its coverage.
+    """What a value holds: its held functions alone decide its coverage.
 
-    `blocks` are those a report lists, at least one, and `is_just_a_lambda` says
-    that the value is the first, with nothing around it. `members` are the
-    methods of the objects in the value, each a function of its own though one
-    block holds them. The rest is of the code that creates the value:
+    `spans` has one for each held function, at least one. For a lookup by the
+    methods a compiler makes, it has one for each function and object in the value,
+    nested ones too; the held functions are then the outermost functions that are no
+    object, and `object_members`, the methods of the objects in no function.
+    `is_just_a_lambda` says that the value is set to the first function, with
+    nothing around it. The rest is of the code that creates the value:
     `creation_branches`, the first and last line of each branch in it, and
-    `shared_lines`, those with code of it that a report lists under the same
-    kind of name as a block. A field its lookup does not read keeps its default.
+    `shared_lines`, those with code of it that a report lists under the same kind
+    of name as a function in the value. A field its lookup does not read keeps its
+    default.
     """
 
-    blocks: tuple[Block, ...]
+    spans: tuple[Span, ...]
     is_just_a_lambda: bool = False
-    members: tuple[Block, ...] = ()
+    object_members: tuple[Span, ...] = ()
     creation_branches: tuple[tuple[int, int], ...] = ()
     shared_lines: frozenset[int] = frozenset()
 
@@ -86,8 +89,8 @@ class Held:
 class Function:
     """`path` is the file as the report prints it. What follows is for the lookups
     that read it: `jvm`, by JVM class; `landmarks`, by the outcomes of branches
-    a report may give a single one; `held`, by the functions in a value, None
-    for a function that is no such value.
+    a report may give a single one; `held`, by the held functions of a value, None
+    for a function that is no value.
     """
 
     name: str

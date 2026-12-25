@@ -1,4 +1,4 @@
-"""A value holding a function, from compiled code and its reports to the printed coverage.
+"""A value, from compiled code and its reports to the printed coverage.
 
 `tests/fixtures/fsharp_values` holds `Values.fs`, compiled in a project of its own, and what
 two tools report of one test project, `microsoft.xml` and `coverlet.xml`:
@@ -159,24 +159,24 @@ EXPECTED = {
     "staticRan": ("100.0%", "-"),
     # A function without a branch beside one that went both ways: 2 outcomes, and one more by the share of its lines.
     "besideNever": ("66.7%", "66.7%"),
-    # It threw on the first of its three lines. The Microsoft collector counts the lines of a block together.
+    # It threw on the first of its three lines. The Microsoft collector counts the lines of a run of code together.
     "besideThrew": ("100.0%", "88.9%"),
     # The three lines of its handler never ran.
     "besideCaught": ("80.0%", "86.7%"),
     "besideRan": ("100.0%", "100.0%"),
     "besideEmptyNever": ("66.7%", "66.7%"),
     "besideEmptyRan": ("100.0%", "-"),
-    # One function, whatever number of methods the compiler makes for it: it has the coverage of the ordinary one
+    # One held function, whatever number of methods the compiler makes for it: it has the coverage of the ordinary one
     # beside it, `…Function`. Coverlet counts the compiler's own branches in a `task`.
     "nestedIfRan": ("50.0%", "50.0%"),
     "asyncStepsRan": ("50.0%", "50.0%"),
     "taskStepsRan": ("50.0%", "36.8%"),
-    # Each member of an object expression is a function: one went both ways, and the two others never ran; or the reverse.
+    # Each member of an object expression is a held function: one went both ways, and the two others never ran; or the reverse.
     "storeLoadRan": ("50.0%", "50.0%"),
     "storeLoadNever": ("50.0%", "50.0%"),
     # A member that ran an `if` one way, with its `async`, beside one with a lambda and one of another interface, which never ran.
     "stepsWorkRan": ("25.0%", "25.0%"),
-    # The object is part of the function that makes it.
+    # The object is part of the held function that makes it.
     "storeInFunctionRan": ("100.0%", "100.0%"),
 }
 FUNCTIONS = {"one": "100.0%", "hold": "100.0%", "pick": "100.0%", "keep": "100.0%", "asyncOf": "100.0%", "taskOf": "100.0%", "wrap": "100.0%", "asyncStepsFunction": "50.0%", "besideAsync": "100.0%", "besideLazy": "100.0%", "Fields": "100.0%", "Direct": "100.0%", "Statics": "50.0%"}
@@ -196,7 +196,7 @@ def printed(capsys, *args: str) -> dict[str, str]:
 
 
 @pytest.mark.parametrize(("tool", "index"), [("microsoft", 0), ("coverlet", 1)])
-def test_given_a_report_when_scoring_a_value_then_only_the_functions_in_it_count(project, capsys, tool, index):
+def test_given_a_report_when_scoring_a_value_then_only_its_held_functions_count(project, capsys, tool, index):
     found = printed(capsys, "--coverage-report", f"{tool}.xml")
 
     assert found == {name: told[index] for name, told in EXPECTED.items()} | FUNCTIONS | {"taskStepsFunction": found["taskStepsRan"]}
@@ -319,9 +319,9 @@ def test_given_an_optimized_build_when_a_local_function_is_a_method_of_the_modul
     assert printed(capsys, "--coverage-report", "release.xml") == {"total": "50.0%"}
 
 
-@pytest.mark.parametrize("value", ["hold (fun x -> x + 1)", "fun x -> x + 1"])
-def test_given_a_file_of_one_line_when_its_value_was_only_created_then_neither_that_nor_reading_it_counts(project, capsys, value):
-    write(project, "Values.fs", f"module Demo.Values\nlet mutable next = {value}\n")
+@pytest.mark.parametrize("body", ["hold (fun x -> x + 1)", "fun x -> x + 1"])
+def test_given_a_file_of_one_line_when_its_value_was_only_created_then_neither_that_nor_reading_it_counts(project, capsys, body):
+    write(project, "Values.fs", f"module Demo.Values\nlet mutable next = {body}\n")
     method = '<method name="{}" signature="()"><lines><line number="2" hits="{}" branch="False" /></lines></method>'
     classes = {
         "Demo.Values": method.format("get_next", 1) + method.format("set_next", 1),
@@ -334,13 +334,13 @@ def test_given_a_file_of_one_line_when_its_value_was_only_created_then_neither_t
     assert printed(capsys, "--coverage-report", "one.xml") == {"next": "0.0%"}
 
 
-def read(value: str) -> Function:
-    (found,) = functions(SPEC, f"module Demo\n\n{value}\n", "Demo.fs")
+def read(let: str) -> Function:
+    (found,) = functions(SPEC, f"module Demo\n\n{let}\n", "Demo.fs")
     return found
 
 
 @pytest.mark.parametrize(
-    ("value", "blocks"),
+    ("let", "spans"),
     [
         ("let v = fun a -> fun b -> a + b", [(3, 3, 3)]),
         ("let v = hold (fun a ->\n    hold (fun b -> a + b))", [(3, 4, 4), (4, 4, 4)]),
@@ -352,8 +352,8 @@ def read(value: str) -> Function:
         ("let v = hold (fun a -> (* note *) a\n    + 1 (* note\n    *))", [(3, 4, 3)]),
     ],
 )
-def test_given_a_value_when_reading_then_its_blocks_are_the_functions_in_it(value, blocks):
-    assert [tuple(block) for block in read(value).held.blocks] == blocks
+def test_given_a_value_when_reading_then_it_carries_the_functions_in_it_at_any_depth(let, spans):
+    assert [tuple(span) for span in read(let).held.spans] == spans
 
 
 @pytest.mark.parametrize("let", ["let v a : int = hold (fun b -> b)", "let v a = hold (fun b -> b)"])
@@ -365,7 +365,7 @@ OBJECT = "{ new A with\n        member _.Go x =\n            x // note\n      in
 
 
 @pytest.mark.parametrize(
-    ("value", "members"),
+    ("let", "members"),
     [
         (f"let v =\n    {OBJECT}", [(5, 6), (8, 8)]),
         (f"let v =\n    hold {OBJECT}", [(5, 6), (8, 8)]),
@@ -374,12 +374,12 @@ OBJECT = "{ new A with\n        member _.Go x =\n            x // note\n      in
         ("let v = fun a -> a", []),
     ],
 )
-def test_given_a_value_when_reading_then_its_members_are_those_of_the_objects_in_no_function(value, members):
-    assert [(member.start, member.end) for member in read(value).held.members] == members
+def test_given_a_value_when_reading_then_its_members_are_those_of_the_objects_in_no_function(let, members):
+    assert [(member.start, member.end) for member in read(let).held.object_members] == members
 
 
 @pytest.mark.parametrize(
-    ("value", "lines"),
+    ("let", "lines"),
     [
         ("let v = hold (fun a ->\n    a)", set()),
         ("let v =\n    router {\n        get (fun a ->\n            a)\n    }", {4, 5}),
@@ -403,12 +403,12 @@ def test_given_a_value_when_reading_then_its_members_are_those_of_the_objects_in
         ("let v = [ yield (fun a -> [ yield! a ])\n          yield! items ]", {3, 4}),
     ],
 )
-def test_given_a_value_when_reading_then_its_shared_lines_hold_code_compiled_apart_from_any_function(value, lines):
-    assert read(value).held.shared_lines == lines
+def test_given_a_value_when_reading_then_its_shared_lines_hold_code_compiled_apart_from_any_function(let, lines):
+    assert read(let).held.shared_lines == lines
 
 
 @pytest.mark.parametrize(
-    ("value", "just_a_lambda"),
+    ("body", "just_a_lambda"),
     [
         ("fun a -> a", True),
         ("function 1 -> 2 | a -> a", True),
@@ -423,5 +423,5 @@ def test_given_a_value_when_reading_then_its_shared_lines_hold_code_compiled_apa
         ("{ new IDisposable with member _.Dispose() = () }", False),
     ],
 )
-def test_given_a_value_when_reading_then_it_is_just_a_lambda_only_when_nothing_is_around_it(value, just_a_lambda):
-    assert read(f"let v = {value}").held.is_just_a_lambda is just_a_lambda
+def test_given_a_value_when_reading_then_it_is_just_a_lambda_only_when_nothing_is_around_it(body, just_a_lambda):
+    assert read(f"let v = {body}").held.is_just_a_lambda is just_a_lambda

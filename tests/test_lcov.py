@@ -2,10 +2,11 @@
 import pytest
 
 from dreck.cli import run
-from dreck.coverage import BY_FILE_LINES, Reports, normalize_path, source_parts
+from dreck.coverage import BY_FILE_LINES, Reports
 from dreck.languages import fsharp, swift, typescript
 from dreck.lcov import read_lcov
 from dreck.model import Function, Landmarks
+from dreck.report_paths import normalize_path, source_parts
 from helpers import scores, write
 
 

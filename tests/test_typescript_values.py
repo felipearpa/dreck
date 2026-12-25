@@ -1,4 +1,4 @@
-"""A value holding functions, from its source and the reports of four tools to the printed coverage.
+"""A value, from its source and the reports of four tools to the printed coverage.
 
 `tests/fixtures/typescript_values` holds `Values.ts`, `calls.js`, which is what the one test does with
 the exports of that file, `m`, and what each tool reported of it, with its path cut to `Values.ts`:
@@ -25,7 +25,7 @@ from helpers import commit_all, coverages, functions, write
 SAMPLE = Path(__file__).parent / "fixtures" / "typescript_values"
 TOOLS = ("jest", "karma", "jest-v8", "node")
 
-# Value: its coverage in the report of each tool. No test called the functions of one named `…Never`.
+# Value: its coverage in the report of each tool. No test called the held functions of one named `…Never`.
 EXPECTED = {
     "lineNever": ("0.0%", "0.0%", "0.0%", "0.0%"),
     "lineRan": ("100.0%", "100.0%", "100.0%", "100.0%"),
@@ -138,7 +138,7 @@ EXPECTED = {
     "plainIfLine": ("50.0%", "50.0%", "100.0%", "100.0%"),
     # A function without a branch beside one that went both ways: 2 outcomes, and one more by the share of its lines.
     "besideNever": ("66.7%", "66.7%", "16.7%", "16.7%"),
-    # It threw on the first of its three lines. V8 counts the lines of a block together.
+    # It threw on the first of its three lines. V8 counts the lines of a run of code together.
     "besideThrew": ("77.8%", "77.8%", "100.0%", "100.0%"),
     # Beside one never called.
     "besideRan": ("33.3%", "33.3%", "83.3%", "83.3%"),
@@ -190,13 +190,13 @@ def printed(capsys, *args: str) -> dict[str, str]:
 
 
 @pytest.mark.parametrize(("index", "tool"), [*enumerate(TOOLS)])
-def test_given_a_report_when_scoring_a_value_then_only_the_functions_in_it_count(project, capsys, index, tool):
+def test_given_a_report_when_scoring_a_value_then_only_its_held_functions_count(project, capsys, index, tool):
     found = printed(capsys, "--coverage-report", f"{tool}.info")
 
     assert found == {name: told[index] for name, told in EXPECTED.items()} | FUNCTIONS
 
 
-def test_given_jests_cobertura_report_when_scoring_a_value_then_its_calls_tell_which_functions_ran(project, capsys):
+def test_given_jests_cobertura_report_when_scoring_a_value_then_its_calls_tell_which_held_functions_ran(project, capsys):
     found = printed(capsys, "--coverage-report", "jest-cobertura.xml")
 
     assert found == {name: told[0] for name, told in EXPECTED.items()} | COBERTURA | FUNCTIONS
@@ -404,14 +404,14 @@ def test_given_a_plain_if_in_a_function_never_called_when_another_was_then_being
     assert printed(capsys, "--coverage-report", "lcov.info") == {"pair": "50.0%"}
 
 
-def read(value: str, path: str) -> Function:
-    (found,) = functions(SPEC, f"{value}\n", path)
+def read(source: str, path: str) -> Function:
+    (found,) = functions(SPEC, f"{source}\n", path)
     return found
 
 
 @pytest.mark.parametrize("path", ["a.ts", "a.tsx", "a.js"])
 @pytest.mark.parametrize(
-    ("value", "blocks", "creation", "just_a_function"),
+    ("source", "spans", "creation", "just_a_function"),
     [
         ("const v = (n) => {\n  return () => n;\n};", [(1, 3)], (), True),
         ("const v =\n  async function* () {};", [(2, 2)], (), True),
@@ -421,11 +421,11 @@ def read(value: str, path: str) -> Function:
         ("const v = hold(a?.() ?? (() => 1));", [(1, 1)], ((1, 1), (1, 1)), False),
     ],
 )
-def test_given_a_value_when_reading_then_it_carries_its_outermost_functions_and_the_branches_outside_them(
-    value, blocks, creation, just_a_function, path
+def test_given_a_value_when_reading_then_it_carries_its_held_functions_and_the_branches_outside_them(
+    source, spans, creation, just_a_function, path
 ):
-    found = read(value, path)
-    assert [(block.start, block.end) for block in found.held.blocks] == blocks
+    found = read(source, path)
+    assert [(span.start, span.end) for span in found.held.spans] == spans
     assert found.held.creation_branches == creation
     assert found.held.is_just_a_lambda is just_a_function
 
