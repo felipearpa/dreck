@@ -416,7 +416,7 @@ FIRST = calls((1, "f", 0))
         pytest.param(
             INNER + V8_LINES + "BRDA:2,0,0,1\n", {"start_line": 2, "end_line": 4}, 100.0, id="ran, on line 2 after code"
         ),
-        # The README names it: the block of a loop on the line looks like a function that ran.
+        # docs/coverage.md names it: the block of a loop on the line looks like a function that ran.
         pytest.param(calls((3, "f", 0)) + V8_LINES + V8_FILE + "BRDA:3,1,0,2\n", {"end_line": 3}, 100.0, id="beside a loop"),
         # Node's runner lists every function, and gives its branches before its lines.
         pytest.param(calls((3, "f", 0)) + V8_FILE + "BRDA:3,1,0,2\n" + V8_LINES, {"end_line": 3}, 0.0, id="Node, beside a loop"),
